@@ -20,8 +20,8 @@ const STEPS = [
     body: 'One tap starts a recording. It keeps listening until you tap stop, even when you pause to think.',
   },
   {
-    lead: 'Paste it now, or find it later',
-    body: 'Every transcription is copied to your clipboard and kept in a library on your phone.',
+    lead: 'Keep it or make it a task',
+    body: 'Transcriptions are copied to your clipboard and saved as editable notes. You can also send new notes to Apple Reminders or Things.',
   },
 ];
 
