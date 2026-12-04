@@ -53,6 +53,21 @@ before retrying, since a task might already exist.
 Exported text is handed directly to the selected app on your device. It may then
 sync through the account associated with your Reminders list or Things Cloud.
 
+## Obsidian vault export
+
+Open **Notes → Settings** (the gear icon) and tap **Choose vault folder…** under
+**Obsidian**, then pick your vault’s folder (iCloud Drive vaults work). This turns
+on **Save notes to Obsidian**, which defaults to **Off**. Obsidian does not need to
+be open, and Teika itself makes no network connection.
+
+Each new note is saved as its own Markdown file, named and filled from the vault’s
+Unique note creator and Templates settings; **Folder**, **File name** and
+**Template** under **New notes** override them. Edits in Teika update the file until
+it is changed in Obsidian. Older notes are saved only if you tap **Send to
+Obsidian**. Audio is never written. Turning the setting off or tapping
+**Disconnect vault** stops new writes; files already saved stay in the vault, which
+may sync them through its storage provider.
+
 ## Privacy
 
 Speech recognition runs on the iPhone. Teika does not upload recordings,

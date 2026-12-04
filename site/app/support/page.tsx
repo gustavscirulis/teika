@@ -4,7 +4,7 @@ import { CONTACT_EMAIL, MODEL, SOURCE_URL } from '@/lib/site';
 export const metadata: Metadata = {
   title: 'Support',
   description:
-    'Help with recording, saved notes, Apple Reminders, Things, Apple Watch, widgets, and Shortcuts in Teika.',
+    'Help with recording, saved notes, Apple Reminders, Things, Obsidian, Apple Watch, widgets, and Shortcuts in Teika.',
 };
 
 /**
@@ -123,6 +123,29 @@ export default function Support() {
           <a href="/privacy/">privacy policy</a> for details.
         </p>
 
+        <h2>Can notes be saved to my Obsidian vault?</h2>
+        <p>
+          Yes. Open the notes library, tap the gear icon, and tap{' '}
+          <strong>Choose vault folder&hellip;</strong> under <strong>Obsidian</strong>. Pick your
+          vault&rsquo;s folder, for example iCloud Drive &rsaquo; Obsidian &rsaquo; My Vault. This
+          turns on <strong>Save notes to Obsidian</strong>, which starts off. Obsidian does not
+          need to be open.
+        </p>
+        <p>
+          Each new note is saved as its own Markdown file, named and filled from your
+          vault&rsquo;s Unique note creator and template settings; you can change the folder,
+          file name or template under <strong>New notes</strong>. Edits in Teika update the
+          file until it is changed in Obsidian. To save an older note, open it and tap{' '}
+          <strong>Send to Obsidian</strong>. Audio is never saved to the vault.
+        </p>
+        <p>
+          Turn off <strong>Save notes to Obsidian</strong> or tap{' '}
+          <strong>Disconnect vault</strong> to stop. Files already saved stay in your vault,
+          and deleting a note in Teika does not delete its file. Your vault may sync them
+          through iCloud Drive, Obsidian Sync or another provider. See the{' '}
+          <a href="/privacy/">privacy policy</a> for details.
+        </p>
+
         <h2>I tapped the circle and nothing happened</h2>
         <p>
           Very short recordings are discarded on purpose — a stray tap is not speech. Tap
@@ -170,7 +193,8 @@ export default function Support() {
           Swipe a note in the list to delete it individually. Deleting the app removes
           every note and the downloaded model from that device. If device backups are
           enabled, an existing iCloud or computer backup may still contain notes until you
-          remove or replace that backup through Apple&rsquo;s backup settings. Teika has no
+          remove or replace that backup through Apple&rsquo;s backup settings. Files saved to
+          an Obsidian vault stay there until you delete them in the vault. Teika has no
           server copy.
         </p>
 
@@ -186,7 +210,8 @@ export default function Support() {
         <h2>Does Teika send my recordings to an AI service?</h2>
         <p>
           No. Transcription runs on your iPhone. Optional task exports hand note text to
-          Apple Reminders or Things, which may sync it through their own services. Hugging Face hosts
+          Apple Reminders or Things, which may sync it through their own services, and
+          optional Obsidian export writes it to your chosen vault folder. Hugging Face hosts
           the model files used during the setup download, but it does not receive your
           recordings or perform the transcription. See the{' '}
           <a href="/privacy/">privacy policy</a> for the connection information involved

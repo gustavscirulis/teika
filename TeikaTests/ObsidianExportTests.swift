@@ -156,6 +156,50 @@ final class ObsidianExportTests: XCTestCase {
         XCTAssertEqual(try writer.update(followed, text: "gone"), .missing)
     }
 
+    func testAnEditSavedDuringAnUpdateIsNotOverwritten() throws {
+        var writer = VaultWriter(root: vault, scoped: false)
+        let record = try writer.create(text: "Draft", date: date, overrides: .init(), timeZone: utc)
+        let url = vault.appending(path: record.path)
+        let edit = "---\ncreated: 2026-11-05\n---\nEdited in Obsidian"
+        let editSaved = DispatchSemaphore(value: 0)
+        // Obsidian saves the file while Teika has checked it and is about to write. The
+        // coordinated save has to wait for Teika's write, then land after it.
+        writer.willWrite = {
+            DispatchQueue.global().async {
+                var error: NSError?
+                NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &error) {
+                    try? Data(edit.utf8).write(to: $0, options: .atomic)
+                }
+                editSaved.signal()
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+
+        guard case .saved(let updated) = try writer.update(record, text: "Draft, fixed") else {
+            return XCTFail("expected a save")
+        }
+        XCTAssertEqual(editSaved.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(try read(record.path), edit, "the edit saved meanwhile must survive")
+
+        writer.willWrite = nil
+        XCTAssertEqual(try writer.update(updated, text: "Teika again"), .editedElsewhere)
+        XCTAssertEqual(try read(record.path), edit)
+    }
+
+    func testCreatingAPlannedNoteAgainReusesItsFile() throws {
+        let writer = VaultWriter(root: vault, scoped: false)
+        let planned = try writer.plan(text: "Buy oat milk.", date: date, overrides: .init(), timeZone: utc)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appending(path: planned.path).path))
+
+        XCTAssertEqual(try writer.create(planned, text: "Buy oat milk."), .saved(planned))
+        XCTAssertEqual(try writer.create(planned, text: "Buy oat milk."), .saved(planned))
+        XCTAssertEqual(try markdownFiles(), ["2026-11-05 1432.md"])
+
+        try write(planned.path, "Someone else's note")
+        XCTAssertEqual(try writer.create(planned, text: "Buy oat milk."), .nameTaken)
+        XCTAssertEqual(try read(planned.path), "Someone else's note")
+    }
+
     // MARK: exporter
 
     func testNewNotesAndEditsReachTheVault() async throws {
@@ -188,6 +232,80 @@ final class ObsidianExportTests: XCTestCase {
         XCTAssertTrue(try read(try XCTUnwrap(note.vaultPath)).hasSuffix("---\nTeika edit"))
     }
 
+    func testAFileWrittenBeforeAnInterruptionIsReusedOnRetry() async throws {
+        let crash = CrashSwitch()
+        let (store, exporter) = try makeExporter { [vault] in
+            var writer = VaultWriter(root: vault!, scoped: false)
+            // The file is written, then Teika stops before it can record that.
+            if crash.armed {
+                crash.armed = false
+                writer.didWrite = { throw CocoaError(.fileWriteUnknown) }
+            }
+            return writer
+        }
+        let note = try store.add(text: "Remember the dentist", createdAt: date)
+        await exporter.flush()
+        XCTAssertEqual(note.vaultState, .failed)
+        // The exporter names files in the device's time zone, so take the name it chose.
+        let files = try markdownFiles()
+        XCTAssertEqual(files.count, 1)
+        let path = try XCTUnwrap(files.first)
+
+        await exporter.flush()
+        XCTAssertEqual(note.vaultState, .saved)
+        XCTAssertEqual(note.vaultPath, path)
+        XCTAssertEqual(try markdownFiles(), [path], "the retry must not add a second file")
+        XCTAssertEqual(exporter.createdSerial, 1)
+
+        note.text = "Remember the dentist on Friday"
+        exporter.noteEdited(note, delay: .zero)
+        await exporter.flush()
+        XCTAssertEqual(try markdownFiles(), [path])
+        XCTAssertTrue(try read(path).hasSuffix("---\nRemember the dentist on Friday"))
+    }
+
+    func testAFileWrittenJustBeforeTeikaIsKilledIsReusedAfterRelaunch() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let live = folder.appending(path: "live")
+        let killed = folder.appending(path: "killed")
+        for dir in [live, killed] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = UserDefaults(suiteName: "obsidian-\(UUID().uuidString)")!
+        defaults.set(true, forKey: ObsidianExporter.enabledKey)
+        defaults.set(Data([1]), forKey: ObsidianExporter.bookmarkKey)
+        let store = try NoteStore(defaults: defaults, storeURL: live.appending(path: "notes.store"))
+        // The moment the note's file is written, copy the store as it is on disk: what
+        // Teika would find on relaunch if it had been killed right then.
+        let exporter = ObsidianExporter(store: store) { [vault] in
+            var writer = VaultWriter(root: vault!, scoped: false)
+            writer.didWrite = {
+                for name in ["notes.store", "notes.store-wal"] {
+                    try? FileManager.default.copyItem(
+                        at: live.appending(path: name), to: killed.appending(path: name))
+                }
+            }
+            return writer
+        }
+        _ = try store.add(text: "Remember the dentist", createdAt: date)
+        await exporter.flush()
+        let files = try markdownFiles()
+        XCTAssertEqual(files.count, 1)
+        let path = try XCTUnwrap(files.first)
+
+        let relaunched = try NoteStore(defaults: defaults, storeURL: killed.appending(path: "notes.store"))
+        let restarted = ObsidianExporter(store: relaunched) { [vault] in VaultWriter(root: vault!, scoped: false) }
+        let note = try XCTUnwrap(relaunched.container.mainContext.fetch(FetchDescriptor<Note>()).first)
+        XCTAssertEqual(note.vaultState, .pending, "the kill came before the save was recorded")
+        await restarted.flush()
+
+        XCTAssertEqual(note.vaultState, .saved)
+        XCTAssertEqual(note.vaultPath, path)
+        XCTAssertEqual(try markdownFiles(), [path], "the relaunch must not add a second file")
+        XCTAssertTrue(try read(path).hasSuffix("---\nRemember the dentist"))
+    }
+
     func testNotesFromBeforeTheVaultWasSetUpStayOut() async throws {
         let defaults = UserDefaults(suiteName: "obsidian-\(UUID().uuidString)")!
         let store = try NoteStore(inMemory: true, defaults: defaults)
@@ -206,14 +324,22 @@ final class ObsidianExportTests: XCTestCase {
 
     // MARK: helpers
 
-    private func makeExporter() throws -> (NoteStore, ObsidianExporter) {
+    private func makeExporter(
+        writer: (@MainActor @Sendable () -> VaultWriter?)? = nil
+    ) throws -> (NoteStore, ObsidianExporter) {
         let defaults = UserDefaults(suiteName: "obsidian-\(UUID().uuidString)")!
         defaults.set(true, forKey: ObsidianExporter.enabledKey)
         // Any bookmark counts as set up; the injected writer stands in for it.
         defaults.set(Data([1]), forKey: ObsidianExporter.bookmarkKey)
         let store = try NoteStore(inMemory: true, defaults: defaults)
-        let exporter = ObsidianExporter(store: store) { [vault] in VaultWriter(root: vault!, scoped: false) }
+        let exporter = ObsidianExporter(
+            store: store, writer: writer ?? { [vault] in VaultWriter(root: vault!, scoped: false) })
         return (store, exporter)
+    }
+
+    private func markdownFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: vault.path(percentEncoded: false))
+            .filter { $0.hasSuffix(".md") }.sorted()
     }
 
     private func write(_ path: String, _ text: String) throws {
@@ -223,4 +349,9 @@ final class ObsidianExportTests: XCTestCase {
     private func read(_ path: String) throws -> String {
         try String(contentsOf: vault.appending(path: path), encoding: .utf8)
     }
+}
+
+@MainActor
+private final class CrashSwitch {
+    var armed = true
 }

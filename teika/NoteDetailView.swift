@@ -121,8 +121,10 @@ private struct VaultStatusBar: View {
         HStack(spacing: 8) {
             switch note.vaultState {
             case .saved?, .pending?:
+                // A planned file has a path before it exists; show it only once written.
+                let path = note.vaultCreating == true ? nil : note.vaultPath
                 Image(systemName: "checkmark.circle")
-                Text(note.vaultPath.map { ($0 as NSString).lastPathComponent } ?? "Saving to Obsidian…")
+                Text(path.map { ($0 as NSString).lastPathComponent } ?? "Saving to Obsidian…")
                     .lineLimit(1).truncationMode(.middle)
             case .editedElsewhere?:
                 Image(systemName: "exclamationmark.circle")

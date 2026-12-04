@@ -30,6 +30,10 @@ final class Note {
     var vaultByteCount: Int?
     /// The transcript as last written, so only real changes touch the file.
     var vaultSyncedText: String?
+    /// True from the moment a new file's name is chosen until it is known to be written.
+    /// The vault fields then describe the planned file, so a retry after an interruption
+    /// reuses that file instead of creating a second one.
+    var vaultCreating: Bool?
 
     var exportApp: TaskExportApp {
         // Eligible notes from before provider selection always belong to Things.

@@ -50,6 +50,8 @@ final class ObsidianExporter {
     private var dirty: [PersistentIdentifier] = []
     private var worker: Task<Void, Never>?
     private var debounces: [PersistentIdentifier: Task<Void, Never>] = [:]
+    /// How often each note's planned name was found taken in a row, to stop re-planning.
+    private var nameClashes: [PersistentIdentifier: Int] = [:]
 
     /// `writer` replaces the bookmarked vault, for tests.
     init(
@@ -83,6 +85,7 @@ final class ObsidianExporter {
             store.defaults.set(bookmark, forKey: Self.bookmarkKey)
             store.defaults.set(url.lastPathComponent, forKey: Self.vaultNameKey)
             vaultName = url.lastPathComponent
+            forgetPlannedFiles()
             setEnabled(true)
             Task { await refreshSettings() }
         } catch {
@@ -91,12 +94,29 @@ final class ObsidianExporter {
     }
 
     func removeVault() {
+        forgetPlannedFiles()
         store.defaults.removeObject(forKey: Self.bookmarkKey)
         store.defaults.removeObject(forKey: Self.vaultNameKey)
         vaultName = nil
         vaultSettings = nil
         effectiveSettings = nil
         setEnabled(false)
+    }
+
+    /// A file planned for the previous vault may never have been written; plan it again
+    /// in the vault that is chosen next.
+    private func forgetPlannedFiles() {
+        let context = store.container.mainContext
+        let notes = (try? context.fetch(FetchDescriptor<Note>(
+            predicate: #Predicate { $0.vaultCreating == true }))) ?? []
+        guard !notes.isEmpty else { return }
+        for note in notes {
+            note.vaultRecord = nil
+            note.vaultSyncedText = nil
+            note.vaultCreating = nil
+            note.vaultState = .pending
+        }
+        try? context.save()
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -195,6 +215,7 @@ final class ObsidianExporter {
     func saveAsNewNote(_ note: Note) {
         note.vaultRecord = nil
         note.vaultSyncedText = nil
+        note.vaultCreating = nil
         note.vaultState = .pending
         try? store.container.mainContext.save()
         enqueue(note.persistentModelID)
@@ -226,20 +247,48 @@ final class ObsidianExporter {
               !note.isDeleted, note.modelContext != nil, note.needsVaultSync
         else { return }
         let text = note.text
-        let record = note.vaultRecord
         // An empty note has nothing to file yet; it is written once it has text.
-        if record == nil, text.trimmed.isEmpty { return }
+        if note.vaultRecord == nil, text.trimmed.isEmpty { return }
         guard let writer = writer() else {
             note.vaultState = .failed
             try? context.save()
             return
         }
-        let createdAt = note.createdAt
-        let overrides = overrides
+
+        if note.vaultRecord == nil {
+            // Choose the new file's name and remember it before writing, so a retry after
+            // an interruption finds this file instead of creating a second one.
+            let createdAt = note.createdAt
+            let overrides = overrides
+            let planned = await Task.detached {
+                Result { try writer.plan(text: text, date: createdAt, overrides: overrides) }
+            }.value
+            guard let note = context.model(for: id) as? Note, !note.isDeleted, note.modelContext != nil
+            else { return }
+            guard case .success(let record) = planned else {
+                fail(note)
+                return
+            }
+            note.vaultRecord = record
+            note.vaultSyncedText = text
+            note.vaultCreating = true
+            // Without the plan on disk, an interruption after the write would leave a file
+            // that the retry cannot find. Don't write until it is saved.
+            do { try context.save() } catch {
+                fail(note)
+                return
+            }
+        }
+
+        guard let record = note.vaultRecord else { return }
+        let creating = note.vaultCreating == true
+        // A planned file is written with the text it was planned for; a later edit
+        // follows as an update once the file exists.
+        let written = creating ? note.vaultSyncedText ?? text : text
         let result = await Task.detached { () -> Result<VaultWriteResult, Error> in
             Result {
-                if let record { return try writer.update(record, text: text) }
-                return .saved(try writer.create(text: text, date: createdAt, overrides: overrides))
+                try creating
+                    ? writer.create(record, text: written) : writer.update(record, text: written)
             }
         }.value
 
@@ -249,22 +298,43 @@ final class ObsidianExporter {
         switch result {
         case .success(.saved(let saved)):
             note.vaultRecord = saved
-            note.vaultSyncedText = text
+            note.vaultSyncedText = written
+            note.vaultCreating = nil
             note.vaultState = .saved
             lastError = nil
-            if record == nil {
+            nameClashes[id] = nil
+            if creating {
                 lastCreatedPath = saved.path
                 createdSerial += 1
             }
+        case .success(.nameTaken):
+            // Another file took the planned name; plan a new one, but not forever.
+            note.vaultRecord = nil
+            note.vaultSyncedText = nil
+            note.vaultCreating = nil
+            let clashes = (nameClashes[id] ?? 0) + 1
+            nameClashes[id] = clashes
+            guard clashes < 20 else {
+                nameClashes[id] = nil
+                fail(note)
+                return
+            }
+            note.vaultState = .pending
         case .success(.editedElsewhere):
             note.vaultState = .editedElsewhere
         case .success(.missing):
             note.vaultState = .missing
         case .failure:
-            note.vaultState = .failed
-            lastError = "Couldn’t save to Obsidian. Teika will try again."
+            fail(note)
+            return
         }
         try? context.save()
-        if note.needsVaultSync, note.vaultState == .saved { enqueue(id) }
+        if note.needsVaultSync, note.vaultState == .saved || note.vaultState == .pending { enqueue(id) }
+    }
+
+    private func fail(_ note: Note) {
+        note.vaultState = .failed
+        lastError = "Couldn’t save to Obsidian. Teika will try again."
+        try? store.container.mainContext.save()
     }
 }
