@@ -22,5 +22,7 @@
       ]
     }
   ],
-  "pending": []
+  "pending": [
+    "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
+  ]
 }
