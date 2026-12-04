@@ -16,6 +16,7 @@ against `f420a77..d5344f9` (PR #9).
 - [automatic-task-exports] Optionally turn each new voice note into a task in Things or Apple Reminders; existing notes and later edits are not exported.
 - [task-export-settings] Choose Off, Things, or Apple Reminders in Notes Settings, with Things Inbox/Today and Reminders list and No date/Today controls.
 - [persistent-task-delivery] Keep delivery progress for iPhone and Watch notes, with background Watch notes waiting until Teika is open and idle.
+- [watch-corner-recording-complication] Start a recording from a corner complication on your Apple Watch face.
 
 ## Changed
 

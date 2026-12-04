@@ -18,6 +18,12 @@
         "store-description-and-screenshot-order"
       ],
       "text": "Updated App Store details and previews for saved voice notes and optional tasks in Apple Reminders or Things."
+    },
+    {
+      "changes": [
+        "watch-corner-recording-complication"
+      ],
+      "text": "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
     }
   ]
 }
