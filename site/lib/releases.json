@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "1.1.2",
+      "date": "2026-12-08",
+      "notes": [
+        "Save new voice notes as Markdown files in your Obsidian vault. Choose a vault folder in Notes Settings. Thanks to @danicrg for contributing this feature.",
+        "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
+      ]
+    },
+    {
       "version": "1.1.1",
       "date": "2026-11-02",
       "notes": [
@@ -22,7 +30,5 @@
       ]
     }
   ],
-  "pending": [
-    "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
-  ]
+  "pending": []
 }

@@ -69,6 +69,11 @@ export default function Support() {
           complete the model download.
         </p>
 
+        <p>
+          For quick access, add Teika to a corner slot on a watch face such as Infograph.
+          Tap the complication to open Teika and start recording.
+        </p>
+
         <h2>Where are my saved notes?</h2>
         <p>
           The list icon is always in the top-right corner. Tap it to open your library;

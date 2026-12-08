@@ -37,10 +37,16 @@ def fingerprint(root, include_resolution=True):
 
 def destination(root, platform):
     devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], cwd=root))
-    for runtime, values in sorted(devices["devices"].items(), reverse=True):
-        if platform not in runtime:
-            continue
-        candidates = [device for device in values if device.get("isAvailable")]
+    prefix = f"com.apple.CoreSimulator.SimRuntime.{platform}-"
+    runtimes = {name[len(prefix):]: values for name, values in devices["devices"].items() if name.startswith(prefix)}
+
+    def runtime_order(runtime):
+        # Device-specific runtime variants can sort ahead of the normal OS runtime.
+        version = tuple(map(int, runtime.split("-"))) if re.fullmatch(r"\d+(?:-\d+)*", runtime) else ()
+        return version, runtime
+
+    for runtime in sorted(runtimes, key=runtime_order, reverse=True):
+        candidates = [device for device in runtimes[runtime] if device.get("isAvailable")]
         candidates.sort(key=lambda device: (device.get("state") != "Booted", device["name"]))
         if candidates:
             return candidates[0]["udid"]
