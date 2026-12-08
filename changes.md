@@ -38,6 +38,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Internal
 
+- [prefer-standard-validation-runtimes] Run release tests on standard iOS and watchOS simulator runtimes when available to avoid stalling on device-specific variants.
 - [obsidian-export-regression-coverage] Run the Obsidian export tests in the macOS export test package, including a concurrent edit during an update and a relaunch after Teika is killed mid-create.
 - [reuse-upload-validation-for-site] Reuse the uploaded build's exact passed native validation before website publication, checking source, resolved dependencies, Xcode, and positive iOS/Watch counts without resolving packages again.
 - [single-command-release-guidance] Recommend the combined publish command in CLI help, upload completion, timeout recovery, and the normal-Terminal fallback so releases do not require separate upload and submit commands.

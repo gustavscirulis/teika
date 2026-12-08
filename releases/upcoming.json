@@ -24,6 +24,14 @@
         "watch-corner-recording-complication"
       ],
       "text": "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
+    },
+    {
+      "changes": [
+        "obsidian-vault-export",
+        "obsidian-export-privacy",
+        "obsidian-export-site-help"
+      ],
+      "text": "Save new voice notes as Markdown files in your Obsidian vault. Choose a vault folder in Notes Settings. Thanks to @danicrg for contributing this feature."
     }
   ]
 }

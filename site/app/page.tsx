@@ -13,15 +13,15 @@ import { MODEL, SOURCE_URL } from '@/lib/site';
 const STEPS = [
   {
     lead: 'Start from what is closest',
-    body: 'Use the app, Apple Watch, a widget, Control Center, or Shortcuts. On iPhone, you can also say “Siri, start recording with Teika.”',
+    body: 'Use the app, a corner complication on your Apple Watch, an iPhone widget, Control Center, or Shortcuts. On iPhone, you can also say “Siri, start recording with Teika.”',
   },
   {
     lead: 'Talk until you are done',
     body: 'One tap starts a recording. It keeps listening until you tap stop, even when you pause to think.',
   },
   {
-    lead: 'Keep it or make it a task',
-    body: 'Transcriptions are copied to your clipboard and saved as editable notes. You can also send new notes to Apple Reminders or Things.',
+    lead: 'Keep it where you work',
+    body: 'Transcriptions are copied to your clipboard and saved as editable notes. Save new notes to your Obsidian vault or send them to Apple Reminders or Things.',
   },
 ];
 
