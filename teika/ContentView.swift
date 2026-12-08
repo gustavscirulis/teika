@@ -20,6 +20,7 @@ struct ContentView: View {
     let store: NoteStore
     let watchInbox: WatchNoteInbox
     let exporter: TaskExportCoordinator
+    @Environment(ObsidianExporter.self) private var obsidian: ObsidianExporter?
     @Query private var notes: [Note]
     @AppStorage("showsRecordingShortcutPrompt") private var showsRecordingShortcutPrompt = true
     private let launcher = RecordingLauncher.shared
@@ -164,6 +165,19 @@ struct ContentView: View {
                 isActive: scenePhase == .active, canDispatch: exportAvailability)
         }
         .onChange(of: notes.count) { exporter.refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            // Catch up on anything that failed (iCloud offline, say) when coming back,
+            // and finish writing before iOS suspends the app.
+            if phase == .active { obsidian?.syncAllPending() }
+            if phase == .background, let obsidian {
+                // Ask for time to finish, so iOS doesn't suspend Teika mid-write.
+                let time = BackgroundTime("Save to Obsidian")
+                Task {
+                    await obsidian.flush()
+                    time.end()
+                }
+            }
+        }
         #if DEBUG
         .overlay {
             // The drawer itself must not appear in an App Store capture. Dial values are
@@ -795,4 +809,22 @@ struct ContentView: View {
         transcriber: SpeechTranscriber(), store: store, watchInbox: WatchNoteInbox(),
         exporter: TaskExportCoordinator(store: store))
         .modelContainer(store.container)
+}
+
+/// Extra time from iOS to finish work after Teika goes to the background.
+@MainActor
+private final class BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
 }

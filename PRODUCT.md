@@ -92,6 +92,12 @@ Confirmed, from the code:
   Watch notes wait until Teika is active and idle. Waiting notes keep their original
   app when the setting changes. Existing notes and later edits are not exported.
   Unconfirmed deliveries require review before retrying to avoid duplicates.
+- Notes’ Settings can save each new note as its own Markdown file in a chosen
+  Obsidian vault folder (kept through a security-scoped bookmark), named and filled
+  from the vault’s Unique note creator and Templates settings, with folder, file
+  name and template overrides. Edits in Teika rewrite the transcript until the file
+  changes in Obsidian; then the note offers Save as new. Existing notes are saved
+  only through Send to Obsidian. No network connection and no Obsidian launch.
 - A paired Apple Watch app records on the wrist and sends clips to the iPhone for
   transcription and storage. After setup has completed once, it can record while
   the iPhone is unreachable and queue multiple clips for later delivery.

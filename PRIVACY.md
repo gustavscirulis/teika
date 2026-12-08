@@ -1,11 +1,12 @@
 # Privacy Policy — Teika
 
-**Last updated: 1 November 2026**
+**Last updated: 4 December 2026**
 
 Teika processes recordings and notes on your devices and does not use a remote
 AI inference service. It does not upload recordings or notes to a Teika server.
-If you enable task exports, note text is handed to Apple Reminders or Things
-as described below. A user-approved speech-model download connects to Hugging Face, Inc.
+If you enable task exports or Obsidian vault export, note text is handed to
+Apple Reminders or Things or written to the vault folder you choose, as
+described below. A user-approved speech-model download connects to Hugging Face, Inc.
 and exposes the limited connection information described below.
 
 ## Your voice
@@ -65,6 +66,32 @@ Reminders may sync it through iCloud or the account associated with the selected
 list. Those services handle exported text under their own privacy policies.
 Teika’s developer does not receive exported text, reminder lists, or account
 credentials.
+
+## Optional Obsidian vault export
+
+The **Save notes to Obsidian** setting defaults to **Off**. Choosing a vault
+folder with the iOS folder picker turns it on. Teika then writes each new note’s
+transcript, with the vault’s note template, into that folder as its own Markdown
+file. Audio is never written, and previously saved notes are not exported unless
+you tap **Send to Obsidian**.
+
+Teika reads the vault’s Unique note creator and Templates settings to choose the
+file name, folder, and template, and keeps access to the chosen folder through a
+system bookmark. To follow a note renamed in Obsidian, Teika may also read
+Markdown files of the same size in that note’s folder. Teika makes no network
+connection for this and does not open Obsidian.
+
+On the device, Teika stores the folder bookmark and, for each file, its path, a
+content hash, the template text around the transcript, and the transcript as
+last written.
+Editing a note in Teika rewrites its transcript in the same file until the file
+is changed in Obsidian; Teika then stops writing to it. Turning the setting off
+or disconnecting the vault stops new writes. Deleting a note in Teika, or Teika
+itself, does not delete files already written to the vault.
+
+The vault may sync written files through its storage provider, such as iCloud
+Drive, Obsidian Sync, or another service, under that provider’s privacy policy.
+Teika’s developer does not receive the text or the vault’s contents.
 
 ## Your clipboard
 
@@ -136,7 +163,9 @@ the app to remove its notes and downloaded model from that device. Existing
 iCloud or computer backups are controlled separately by you and Apple and may
 retain notes until the backup is removed or replaced. Queued Watch recordings
 are removed from the watch after confirmed transfer and from the iPhone after
-processing, as described above.
+processing, as described above. Files written to an Obsidian vault stay there
+until you delete them in the vault; copies synced by its storage provider are
+handled by that provider.
 
 You can decline the model download and no connection to Hugging Face will be
 made by Teika. Once an approved download request has completed, deleting Teika

@@ -17,11 +17,14 @@ against `f420a77..d5344f9` (PR #9).
 - [task-export-settings] Choose Off, Things, or Apple Reminders in Notes Settings, with Things Inbox/Today and Reminders list and No date/Today controls.
 - [persistent-task-delivery] Keep delivery progress for iPhone and Watch notes, with background Watch notes waiting until Teika is open and idle.
 - [watch-corner-recording-complication] Start a recording from a corner complication on your Apple Watch face.
+- [obsidian-vault-export] Optionally save each new note into an Obsidian vault folder as its own Markdown file, named and filled from the vault's Unique note creator and template settings; edits in Teika update the file until it is changed in Obsidian.
 
 ## Changed
 
 - [concise-note-task-site-copy] Shorten the homepage's combined saved-note and task-export description.
 - [current-release-site-copy] Describe submitted features in the present tense and combine clipboard, saved-note editing, and optional task exports into one homepage step; make this the default release copy policy.
+- [obsidian-export-privacy] Document optional transcript writes to a chosen Obsidian vault folder, the files Teika reads there, its storage-provider sync, and the locally stored bookmark and file details.
+- [obsidian-export-site-help] Explain Obsidian vault setup, overrides, edits, and disconnecting on the website and in the README.
 - [reminders-first-release-presentation] Lead with Apple Reminders in release notes, store and website descriptions, and the first integration screenshot on iPhone and iPad.
 - [task-export-privacy] Document optional note-text transfers to Things and Apple Reminders, their sync services, permissions, and local delivery tracking.
 - [task-export-site-help] Explain task integrations, delivery recovery, and destination choices on the website and in support documentation.
@@ -35,6 +38,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Internal
 
+- [obsidian-export-regression-coverage] Run the Obsidian export tests in the macOS export test package, including a concurrent edit during an update and a relaunch after Teika is killed mid-create.
 - [reuse-upload-validation-for-site] Reuse the uploaded build's exact passed native validation before website publication, checking source, resolved dependencies, Xcode, and positive iOS/Watch counts without resolving packages again.
 - [single-command-release-guidance] Recommend the combined publish command in CLI help, upload completion, timeout recovery, and the normal-Terminal fallback so releases do not require separate upload and submit commands.
 - [submit-before-release-publication] Require verified App Store review submission before merging the release PR or deploying the website, while preserving resumable submission records if website publication fails.
