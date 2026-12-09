@@ -42,7 +42,7 @@ Watch notes received in the background wait until Teika is active and no
 recording or transcription is underway. Deliveries run one at a time, oldest
 first. Switching apps affects new notes; waiting notes keep their original app.
 Destination, list, and scheduling changes apply to waiting deliveries for that
-app. **Off** pauses all waiting exports and excludes notes saved while off.
+app. Choosing **Off** or **Obsidian** pauses the task queue.
 
 A failed delivery pauses the queue until **Retry** or **Skip this note**. If
 Reminders access is denied or revoked, use **Open Settings**. If a list becomes
@@ -55,18 +55,18 @@ sync through the account associated with your Reminders list or Things Cloud.
 
 ## Obsidian vault export
 
-Open **Notes → Settings** (the gear icon) and tap **Choose vault folder…** under
-**Obsidian**, then pick your vault’s folder (iCloud Drive vaults work). This turns
-on **Save notes to Obsidian**, which defaults to **Off**. Obsidian does not need to
-be open, and Teika itself makes no network connection.
+Open **Notes → Settings** (the gear icon), select **Obsidian** under **Add notes
+to**, then tap **Choose vault folder…** and pick your vault’s folder. iCloud Drive
+vaults work. Teika writes directly to the folder without opening Obsidian.
 
 Each new note is saved as its own Markdown file, named and filled from the vault’s
 Unique note creator and Templates settings; **Folder**, **File name** and
 **Template** under **New notes** override them. Edits in Teika update the file until
 it is changed in Obsidian. Older notes are saved only if you tap **Send to
-Obsidian**. Audio is never written. Turning the setting off or tapping
-**Disconnect vault** stops new writes; files already saved stay in the vault, which
-may sync them through its storage provider.
+Obsidian**. Audio is never written. Choose **Off** or a task app to pause vault
+writes and keep the vault connected. Tap **Disconnect vault** to remove the
+connection. Saved files stay in the vault, which may sync them through its storage
+provider.
 
 ## Privacy
 

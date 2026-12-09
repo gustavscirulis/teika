@@ -310,16 +310,120 @@ final class ObsidianExportTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "obsidian-\(UUID().uuidString)")!
         let store = try NoteStore(inMemory: true, defaults: defaults)
         let old = try store.add(text: "Before", createdAt: date)
-        defaults.set(true, forKey: ObsidianExporter.enabledKey)
+        store.setExportDestination(.obsidian)
+        let beforeChoosing = try store.add(text: "Before choosing the folder", createdAt: date)
         defaults.set(Data([1]), forKey: ObsidianExporter.bookmarkKey)
         let exporter = ObsidianExporter(store: store) { [vault] in VaultWriter(root: vault!, scoped: false) }
         await exporter.flush()
         XCTAssertNil(old.vaultState)
         XCTAssertNil(old.vaultPath)
+        XCTAssertNil(beforeChoosing.vaultState)
+        XCTAssertNil(beforeChoosing.exportState)
 
         exporter.send(old)
         await exporter.flush()
         XCTAssertEqual(old.vaultState, .saved)
+    }
+
+    func testDestinationMigratesLegacyPreferencesOnce() throws {
+        let scenarios: [(task: String?, vaultEnabled: Bool, hasVault: Bool, expected: NoteExportDestination)] = [
+            (nil, false, false, .off),
+            ("reminders", false, false, .reminders),
+            ("things", false, true, .things),
+            ("things", true, false, .things),
+            ("off", true, true, .obsidian),
+            ("reminders", true, true, .obsidian),
+            ("things", true, true, .obsidian),
+        ]
+        for scenario in scenarios {
+            let suite = "obsidian-migration-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(scenario.task, forKey: TaskExportCoordinator.appKey)
+            defaults.set(scenario.vaultEnabled, forKey: ObsidianExporter.enabledKey)
+            if scenario.hasVault { defaults.set(Data([1]), forKey: ObsidianExporter.bookmarkKey) }
+
+            let store = try NoteStore(inMemory: true, defaults: defaults)
+            XCTAssertEqual(store.exportDestination, scenario.expected)
+            store.setExportDestination(.off)
+
+            let relaunched = try NoteStore(inMemory: true, defaults: defaults)
+            XCTAssertEqual(relaunched.exportDestination, .off)
+            XCTAssertEqual(defaults.data(forKey: ObsidianExporter.bookmarkKey) != nil, scenario.hasVault)
+        }
+    }
+
+    func testSwitchingDestinationsPreservesQueuedExportsForTheirOriginalDestination() async throws {
+        let (store, obsidian) = try makeExporter()
+        var attemptedTasks = 0
+        let tasks = TaskExportCoordinator(store: store, openURL: { _ in
+            attemptedTasks += 1
+            return true
+        })
+
+        tasks.setExportDestination(.things)
+        let taskPhone = try store.add(text: "Task app from phone")
+        let taskWatch = try store.addWatchNote(text: "Task app from Watch", createdAt: date, clipID: "task").note
+        tasks.setExportDestination(.obsidian)
+
+        tasks.updateAvailability(isActive: true, canDispatch: true)
+        await tasks.deliverNextIfPossible()
+        XCTAssertEqual(attemptedTasks, 0)
+        for note in [taskPhone, taskWatch] {
+            XCTAssertEqual(note.exportState, .pending)
+            XCTAssertEqual(note.exportApp, .things)
+            XCTAssertNil(note.vaultState)
+        }
+
+        let vaultPhone = try store.add(text: "Vault from phone")
+        let vaultWatch = try store.addWatchNote(text: "Vault from Watch", createdAt: date, clipID: "vault").note
+        tasks.setExportDestination(.off)
+        await obsidian.flush()
+        for note in [vaultPhone, vaultWatch] {
+            XCTAssertNil(note.exportState)
+            XCTAssertEqual(note.vaultState, .pending)
+        }
+        XCTAssertTrue(try markdownFiles().isEmpty)
+
+        tasks.setExportDestination(.obsidian)
+        await obsidian.flush()
+        XCTAssertEqual(vaultPhone.vaultState, .saved)
+        XCTAssertEqual(vaultWatch.vaultState, .saved)
+        XCTAssertEqual(try markdownFiles().count, 2)
+
+        tasks.setExportDestination(.reminders)
+        await tasks.deliverNextIfPossible()
+        XCTAssertEqual(attemptedTasks, 1)
+        XCTAssertEqual(taskWatch.exportState, .inFlight)
+        XCTAssertEqual(taskWatch.exportApp, .things)
+    }
+
+    func testSwitchingVaultsAndDisconnectingKeepObsidianSelected() throws {
+        let suite = "obsidian-switch-vault-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try NoteStore(inMemory: true, defaults: defaults)
+        store.setExportDestination(.obsidian)
+        let exporter = ObsidianExporter(store: store) { [vault] in VaultWriter(root: vault!, scoped: false) }
+
+        let secondFolder = vault.appending(path: "Another Vault")
+        try FileManager.default.createDirectory(at: secondFolder, withIntermediateDirectories: false)
+        exporter.chooseVault(vault)
+        XCTAssertEqual(exporter.vaultName, vault.lastPathComponent)
+        let firstBookmark = try XCTUnwrap(defaults.data(forKey: ObsidianExporter.bookmarkKey))
+        exporter.overrides.folder = "Notes"
+
+        exporter.chooseVault(secondFolder)
+        XCTAssertEqual(exporter.vaultName, "Another Vault")
+        XCTAssertNotEqual(defaults.data(forKey: ObsidianExporter.bookmarkKey), firstBookmark)
+        XCTAssertTrue(exporter.isEnabled)
+        XCTAssertEqual(exporter.overrides.folder, "Notes")
+
+        exporter.removeVault()
+        XCTAssertEqual(store.exportDestination, .obsidian)
+        XCTAssertFalse(exporter.isEnabled)
+        XCTAssertNil(defaults.data(forKey: ObsidianExporter.bookmarkKey))
+        XCTAssertNil(try store.add(text: "After disconnecting").vaultState)
     }
 
     // MARK: helpers

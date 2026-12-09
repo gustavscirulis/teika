@@ -122,19 +122,18 @@ export default function Support() {
           the original destination is unavailable.
         </p>
         <p>
-          Switching task apps affects new notes; waiting notes retain their original app.
-          Choosing Off pauses waiting deliveries and excludes notes saved while off.
+          Switching destinations affects new notes. Waiting tasks retain their original app.
+          Choosing Off or Obsidian pauses waiting task deliveries.
           Exported text may sync through your Reminders account or Things Cloud. See the{' '}
           <a href="/privacy/">privacy policy</a> for details.
         </p>
 
         <h2>Can notes be saved to my Obsidian vault?</h2>
         <p>
-          Yes. Open the notes library, tap the gear icon, and tap{' '}
-          <strong>Choose vault folder&hellip;</strong> under <strong>Obsidian</strong>. Pick your
-          vault&rsquo;s folder, for example iCloud Drive &rsaquo; Obsidian &rsaquo; My Vault. This
-          turns on <strong>Save notes to Obsidian</strong>, which starts off. Obsidian does not
-          need to be open.
+          Yes. Open the notes library, tap the gear icon, and choose <strong>Obsidian</strong>{' '}
+          under <strong>Add notes to</strong>. Tap <strong>Choose vault folder&hellip;</strong>{' '}
+          and pick your vault&rsquo;s folder, for example iCloud Drive &rsaquo; Obsidian &rsaquo;
+          My Vault. Teika writes directly to the folder without opening Obsidian.
         </p>
         <p>
           Each new note is saved as its own Markdown file, named and filled from your
@@ -144,8 +143,8 @@ export default function Support() {
           <strong>Send to Obsidian</strong>. Audio is never saved to the vault.
         </p>
         <p>
-          Turn off <strong>Save notes to Obsidian</strong> or tap{' '}
-          <strong>Disconnect vault</strong> to stop. Files already saved stay in your vault,
+          Choose <strong>Off</strong> or a task app to pause writes and keep the vault connected.
+          Tap <strong>Disconnect vault</strong> to remove the connection. Saved files stay in your vault,
           and deleting a note in Teika does not delete its file. Your vault may sync them
           through iCloud Drive, Obsidian Sync or another provider. See the{' '}
           <a href="/privacy/">privacy policy</a> for details.
