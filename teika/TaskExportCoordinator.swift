@@ -13,7 +13,8 @@ final class TaskExportCoordinator {
     static let reminderListKey = "reminderExportListID"
     static let reminderScheduleKey = "reminderExportSchedule"
 
-    private(set) var app: TaskExportApp
+    var exportDestination: NoteExportDestination { store.exportDestination }
+    var app: TaskExportApp { exportDestination.taskApp }
     var isEnabled: Bool { app != .off }
     private(set) var destination: ThingsDestination
     private(set) var reminderSchedule: ReminderSchedule
@@ -50,7 +51,6 @@ final class TaskExportCoordinator {
         self.isReady = isReady
         self.reminders = reminders ?? UnavailableRemindersDelivery()
         self.now = now
-        app = TaskExportApp.selected(in: store.defaults)
         destination = store.defaults.string(forKey: Self.destinationKey)
             .flatMap(ThingsDestination.init(rawValue:)) ?? .today
         reminderSchedule = store.defaults.string(forKey: Self.reminderScheduleKey)
@@ -80,9 +80,11 @@ final class TaskExportCoordinator {
     }
 
     func setApp(_ app: TaskExportApp) {
-        self.app = app
-        store.defaults.set(app.rawValue, forKey: Self.appKey)
-        store.defaults.set(app == .things, forKey: Self.enabledKey)
+        setExportDestination(NoteExportDestination(taskApp: app))
+    }
+
+    func setExportDestination(_ destination: NoteExportDestination) {
+        store.setExportDestination(destination)
         refresh()
     }
 

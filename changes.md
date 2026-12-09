@@ -21,6 +21,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Changed
 
+- [obsidian-destination-picker] Choose Obsidian from the same Add notes to picker as Apple Reminders and Things, with vault setup shown when Obsidian is selected.
 - [concise-note-task-site-copy] Shorten the homepage's combined saved-note and task-export description.
 - [current-release-site-copy] Describe submitted features in the present tense and combine clipboard, saved-note editing, and optional task exports into one homepage step; make this the default release copy policy.
 - [obsidian-export-privacy] Document optional transcript writes to a chosen Obsidian vault folder, the files Teika reads there, its storage-provider sync, and the locally stored bookmark and file details.

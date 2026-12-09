@@ -35,7 +35,7 @@ struct TeikaApp: App {
         let defaults = capturing ? UserDefaults(suiteName: "teika.release-screenshot")! : .standard
         if capturing {
             defaults.removePersistentDomain(forName: "teika.release-screenshot")
-            defaults.set("reminders", forKey: "taskExportApp")
+            defaults.set(NoteExportDestination.reminders.rawValue, forKey: NoteExportDestination.preferenceKey)
         }
         let store = try! NoteStore(inMemory: capturing, defaults: defaults)
         #else
@@ -74,9 +74,9 @@ struct TeikaApp: App {
         }
         guard let path = value("-teika-debug-vault") else { return ObsidianExporter(store: store) }
         let root = URL(fileURLWithPath: path, isDirectory: true)
-        store.defaults.set(true, forKey: ObsidianExporter.enabledKey)
         store.defaults.set(Data([1]), forKey: ObsidianExporter.bookmarkKey)
         store.defaults.set(root.lastPathComponent, forKey: ObsidianExporter.vaultNameKey)
+        store.setExportDestination(.obsidian)
         let obsidian = ObsidianExporter(store: store) { VaultWriter(root: root, scoped: false) }
         if let text = value("-teika-debug-note") { _ = try? store.add(text: text) }
         return obsidian

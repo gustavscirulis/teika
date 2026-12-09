@@ -86,7 +86,8 @@ Confirmed, from the code:
   and confirmed with a "Copied to clipboard" pill for 1.5 s.
 - Notes are saved locally via SwiftData, searchable across their full text, listed,
   reopenable, editable with automatic saving, re-copyable, and deletable.
-- Notes’ Settings offers Off, Apple Reminders, or Things for automatic task exports.
+- Notes’ Settings offers Off, Apple Reminders, Things, or Obsidian as a single
+  automatic export destination.
   Things supports Inbox/Today and opens briefly; Reminders supports a writable
   list and No date/Today, saving directly after permission is granted. Background
   Watch notes wait until Teika is active and idle. Waiting notes keep their original

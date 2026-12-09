@@ -77,8 +77,8 @@ export default function Privacy() {
         </p>
         <p>
           Teika stores delivery status, the chosen app, and returned task identifiers locally.
-          Watch notes received in the background wait until Teika is open and ready. Off
-          pauses pending exports and excludes notes saved while off. Switching apps leaves
+          Watch notes received in the background wait until Teika is open and ready. Choosing
+          Off or Obsidian pauses pending task exports. Switching destinations leaves
           waiting notes assigned to their original app. Editing or deleting a note in Teika
           does not update or delete its exported task.
         </p>
@@ -93,8 +93,8 @@ export default function Privacy() {
 
         <h2>Optional Obsidian vault export</h2>
         <p>
-          The <strong>Save notes to Obsidian</strong> setting defaults to <strong>Off</strong>.
-          Choosing a vault folder with the iOS folder picker turns it on. Teika then writes
+          Choose <strong>Obsidian</strong> under <strong>Add notes to</strong>, then connect
+          your vault with the iOS folder picker. Teika writes
           each new note’s transcript, with the vault’s note template, into that folder as its
           own Markdown file. Audio is never written, and previously saved notes are not
           exported unless you tap <strong>Send to Obsidian</strong>.
@@ -111,7 +111,7 @@ export default function Privacy() {
           content hash, the template text around the transcript, and the transcript as last
           written.
           Editing a note in Teika rewrites its transcript in the same file until the file is
-          changed in Obsidian; Teika then stops writing to it. Turning the setting off or
+          changed in Obsidian; Teika then stops writing to it. Choosing a different destination or
           disconnecting the vault stops new writes. Deleting a note in Teika, or Teika
           itself, does not delete files already written to the vault.
         </p>

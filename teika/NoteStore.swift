@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// Owns the note database.
@@ -9,6 +10,7 @@ import SwiftData
 /// to ride on. So the container is created at app launch and every write goes through
 /// here with an explicit `save()`.
 @MainActor
+@Observable
 final class NoteStore {
     struct WatchInsert {
         let note: Note
@@ -17,9 +19,10 @@ final class NoteStore {
 
     let container: ModelContainer
     let defaults: UserDefaults
-    var onNoteSaved: (() -> Void)?
+    private(set) var exportDestination: NoteExportDestination
+    @ObservationIgnored var onNoteSaved: (() -> Void)?
     /// Separate from `onNoteSaved`, which the task exporter owns.
-    var onVaultNoteSaved: (() -> Void)?
+    @ObservationIgnored var onVaultNoteSaved: (() -> Void)?
 
     init(inMemory: Bool = false, defaults: UserDefaults = .standard, storeURL: URL? = nil) throws {
         self.defaults = defaults
@@ -30,12 +33,18 @@ final class NoteStore {
             configuration = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         }
         container = try ModelContainer(for: Note.self, configurations: configuration)
+        exportDestination = NoteExportDestination.load(from: defaults)
+    }
+
+    func setExportDestination(_ destination: NoteExportDestination) {
+        defaults.set(destination.rawValue, forKey: NoteExportDestination.preferenceKey)
+        exportDestination = destination
     }
 
     @discardableResult
     func add(text: String, createdAt: Date = .now) throws -> Note {
         let note = Note(text: text, createdAt: createdAt)
-        prepareTaskExport(note)
+        prepareExport(note)
         container.mainContext.insert(note)
         try container.mainContext.save()
         onNoteSaved?()
@@ -56,7 +65,7 @@ final class NoteStore {
             return WatchInsert(note: note, inserted: false)
         }
         let note = Note(text: text, createdAt: createdAt, watchClipID: clipID)
-        prepareTaskExport(note)
+        prepareExport(note)
         container.mainContext.insert(note)
         try container.mainContext.save()
         onNoteSaved?()
@@ -64,9 +73,14 @@ final class NoteStore {
         return WatchInsert(note: note, inserted: true)
     }
 
-    private func prepareTaskExport(_ note: Note) {
-        if ObsidianExporter.isActive(in: defaults) { note.vaultState = .pending }
-        let app = TaskExportApp.selected(in: defaults)
+    private func prepareExport(_ note: Note) {
+        if exportDestination == .obsidian {
+            if defaults.data(forKey: ObsidianExporter.bookmarkKey) != nil {
+                note.vaultState = .pending
+            }
+            return
+        }
+        let app = exportDestination.taskApp
         guard app != .off else { return }
         note.taskExportAppRaw = app.rawValue
         note.thingsExportID = UUID().uuidString

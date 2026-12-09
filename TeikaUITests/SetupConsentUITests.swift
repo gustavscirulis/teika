@@ -6,7 +6,7 @@ final class SetupConsentUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments += ["-taskExportApp", "off"]
+        app.launchArguments += ["-noteExportDestination", "off", "-obsidianVaultBookmark", ""]
         app.launch()
     }
 
@@ -68,6 +68,76 @@ final class SetupConsentUITests: XCTestCase {
         XCTAssertTrue(backButton.waitForExistence(timeout: 2))
         backButton.tap()
         XCTAssertTrue(app.navigationBars["Notes"].waitForExistence(timeout: 2))
+    }
+
+    func testObsidianUsesTheDestinationPickerAndCancelsFolderSelection() {
+        openSettings()
+        let picker = app.buttons["taskExportApp"]
+        let chooseFolder = app.buttons["Choose vault folder…"]
+        XCTAssertFalse(chooseFolder.exists)
+
+        picker.tap()
+        app.buttons["Obsidian"].tap()
+        XCTAssertTrue(chooseFolder.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.label.contains("Obsidian"))
+        chooseFolder.tap()
+
+        let pickerBar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(pickerBar.waitForExistence(timeout: 35), app.debugDescription)
+        let cancel = app.buttons["Cancel"].firstMatch
+        // Files can reopen inside a folder, where the compact toolbar hides Cancel.
+        if !cancel.exists {
+            let recents = app.tabBars.buttons["Recents"].firstMatch
+            XCTAssertTrue(recents.waitForExistence(timeout: 10), app.debugDescription)
+            recents.tap()
+        }
+        XCTAssertTrue(cancel.waitForExistence(timeout: 35), pickerBar.debugDescription)
+        cancel.tap()
+        XCTAssertTrue(pickerBar.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(chooseFolder.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.label.contains("Obsidian"))
+        keepScreenshot(named: "Obsidian destination setup")
+
+        picker.tap()
+        app.buttons["Things"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Get Things"].firstMatch.exists)
+        XCTAssertFalse(chooseFolder.exists)
+    }
+
+    func testConnectedVaultSurvivesDestinationSwitchAndCanBeDisconnected() {
+        app.terminate()
+        app.launchArguments = ["-teika-debug-vault", NSTemporaryDirectory()]
+        app.launch()
+        openSettings()
+
+        let picker = app.buttons["taskExportApp"]
+        let disconnect = app.buttons["Disconnect vault"]
+        let changeVault = app.buttons["Choose another vault…"]
+        XCTAssertTrue(picker.label.contains("Obsidian"))
+        XCTAssertTrue(changeVault.exists)
+        XCTAssertTrue(disconnect.exists)
+
+        picker.tap()
+        app.buttons["Things"].tap()
+        XCTAssertFalse(disconnect.exists)
+        picker.tap()
+        app.buttons["Obsidian"].tap()
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 5))
+
+        disconnect.tap()
+        XCTAssertTrue(app.buttons["Choose vault folder…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(changeVault.exists)
+        XCTAssertTrue(picker.label.contains("Obsidian"))
+    }
+
+    private func openSettings() {
+        let notes = app.buttons["Notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(app.buttons["taskExportApp"].waitForExistence(timeout: 5))
     }
 
     func testAffirmativeActionStartsModelDownload() throws {

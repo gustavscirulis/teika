@@ -42,10 +42,12 @@ final class RemindersExportTests: XCTestCase {
         suites = []
     }
 
-    private func makeStore(url: URL? = nil) throws -> NoteStore {
+    private func makeStore(url: URL? = nil, legacyThingsEnabled: Bool = false) throws -> NoteStore {
         let suite = "Teika.RemindersTests.\(UUID().uuidString)"
         suites.append(suite)
-        return try NoteStore(inMemory: url == nil, defaults: UserDefaults(suiteName: suite)!, storeURL: url)
+        let defaults = UserDefaults(suiteName: suite)!
+        if legacyThingsEnabled { defaults.set(true, forKey: TaskExportCoordinator.enabledKey) }
+        return try NoteStore(inMemory: url == nil, defaults: defaults, storeURL: url)
     }
 
     private func makeExporter(_ store: NoteStore, _ reminders: FakeRemindersDelivery) -> TaskExportCoordinator {
@@ -60,8 +62,7 @@ final class RemindersExportTests: XCTestCase {
     }
 
     func testExistingPreferencesAndIndependentAppOptionsArePreserved() throws {
-        let store = try makeStore()
-        store.defaults.set(true, forKey: TaskExportCoordinator.enabledKey)
+        let store = try makeStore(legacyThingsEnabled: true)
         store.defaults.set("inbox", forKey: TaskExportCoordinator.destinationKey)
         let reminders = FakeRemindersDelivery()
         let exporter = makeExporter(store, reminders)
