@@ -1,0 +1,37 @@
+{
+  "notes": [
+    {
+      "changes": [
+        "automatic-task-exports",
+        "task-export-settings",
+        "persistent-task-delivery",
+        "task-export-privacy",
+        "task-export-site-help",
+        "task-delivery-recovery",
+        "task-description-content",
+        "reminders-first-release-presentation"
+      ],
+      "text": "Automatically turn new voice notes into tasks in Apple Reminders or Things. Choose your destination in Notes Settings."
+    },
+    {
+      "changes": [
+        "store-description-and-screenshot-order"
+      ],
+      "text": "Updated App Store details and previews for saved voice notes and optional tasks in Apple Reminders or Things."
+    },
+    {
+      "changes": [
+        "watch-corner-recording-complication"
+      ],
+      "text": "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
+    },
+    {
+      "changes": [
+        "obsidian-vault-export",
+        "obsidian-export-privacy",
+        "obsidian-export-site-help"
+      ],
+      "text": "Save new voice notes as Markdown files in your Obsidian vault. Choose a vault folder in Notes Settings. Thanks to @danicrg for contributing this feature."
+    }
+  ]
+}

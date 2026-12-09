@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "version": "1.1.2",
+  "build": 8,
+  "status": "prepared",
+  "date": "2026-12-08",
+  "locale": "en-US",
+  "previous_version_id": "6e075481-9286-451e-8af4-04686eaa8281",
+  "changes": [
+    {
+      "id": "watch-corner-recording-complication",
+      "group": "Added",
+      "text": "Start a recording from a corner complication on your Apple Watch face."
+    },
+    {
+      "id": "obsidian-vault-export",
+      "group": "Added",
+      "text": "Optionally save each new note into an Obsidian vault folder as its own Markdown file, named and filled from the vault's Unique note creator and template settings; edits in Teika update the file until it is changed in Obsidian."
+    },
+    {
+      "id": "obsidian-export-privacy",
+      "group": "Changed",
+      "text": "Document optional transcript writes to a chosen Obsidian vault folder, the files Teika reads there, its storage-provider sync, and the locally stored bookmark and file details."
+    },
+    {
+      "id": "obsidian-export-site-help",
+      "group": "Changed",
+      "text": "Explain Obsidian vault setup, overrides, edits, and disconnecting on the website and in the README."
+    },
+    {
+      "id": "prefer-standard-validation-runtimes",
+      "group": "Internal",
+      "text": "Run release tests on standard iOS and watchOS simulator runtimes when available to avoid stalling on device-specific variants."
+    },
+    {
+      "id": "obsidian-export-regression-coverage",
+      "group": "Internal",
+      "text": "Run the Obsidian export tests in the macOS export test package, including a concurrent edit during an update and a relaunch after Teika is killed mid-create."
+    },
+    {
+      "id": "reuse-upload-validation-for-site",
+      "group": "Internal",
+      "text": "Reuse the uploaded build's exact passed native validation before website publication, checking source, resolved dependencies, Xcode, and positive iOS/Watch counts without resolving packages again."
+    },
+    {
+      "id": "single-command-release-guidance",
+      "group": "Internal",
+      "text": "Recommend the combined publish command in CLI help, upload completion, timeout recovery, and the normal-Terminal fallback so releases do not require separate upload and submit commands."
+    }
+  ],
+  "notes_reviewed": true,
+  "metadata_reviewed": true
+}

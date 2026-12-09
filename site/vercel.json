@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "out",
+  "git": {
+    "deploymentEnabled": {
+      "pr-assets/obsidian-destination-picker": false
+    }
+  }
+}

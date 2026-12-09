@@ -1,0 +1,34 @@
+{
+  "releases": [
+    {
+      "version": "1.1.2",
+      "date": "2026-12-08",
+      "notes": [
+        "Save new voice notes as Markdown files in your Obsidian vault. Choose a vault folder in Notes Settings. Thanks to @danicrg for contributing this feature.",
+        "Start recording from a corner complication on your Apple Watch face. Thanks to @ezomode for contributing this feature."
+      ]
+    },
+    {
+      "version": "1.1.1",
+      "date": "2026-11-02",
+      "notes": [
+        "Updated App Store details and previews for saved voice notes and optional tasks in Apple Reminders or Things."
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-02",
+      "notes": [
+        "Automatically turn new voice notes into tasks in Apple Reminders or Things. Choose your destination in Notes Settings."
+      ]
+    },
+    {
+      "version": "1.0.3",
+      "date": "2026-10-13",
+      "notes": [
+        "You can now edit saved notes. Open a note from your library, select text, and type your changes. Edits save automatically."
+      ]
+    }
+  ],
+  "pending": []
+}
