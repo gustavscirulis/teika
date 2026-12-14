@@ -30,5 +30,8 @@
       ]
     }
   ],
-  "pending": []
+  "pending": [
+    "Teika recovers interrupted Apple Watch transfers, preserves your latest iPhone dictation on the clipboard, and lets you retry when a note can’t be saved.",
+    "Teika does less work while showing long transcripts and searching or editing notes."
+  ]
 }

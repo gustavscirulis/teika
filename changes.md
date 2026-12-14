@@ -31,6 +31,11 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Fixed
 
+- [durable-watch-recording-handoff] Recover interrupted Apple Watch transfers and keep tracking queued recordings so Teika can report failures.
+- [recover-unsaved-phone-transcripts] Show when an iPhone note could not be saved and let people retry or copy the text.
+- [preserve-current-dictation-clipboard] Keep a fresh iPhone dictation on the clipboard when an older Watch note finishes during recording.
+- [reduce-recording-and-library-work] Decode Watch audio off the main thread and reduce work when revealing, searching, editing, and exporting notes.
+
 - [store-description-and-screenshot-order] Explain saved-note editing and optional Apple Reminders or Things tasks in the main App Store description, and show Settings last in the iPhone and iPad screenshot sets.
 
 - [task-delivery-recovery] Recover failed deliveries with Retry or Skip, and require confirmation before retrying an unconfirmed task to avoid duplicates.

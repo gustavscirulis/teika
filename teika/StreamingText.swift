@@ -32,12 +32,9 @@ struct StreamingText: View {
     /// appearance keeps the reveal a one-time event per transcription.
     @State private var revealedText: String?
 
-    private var words: [String] {
-        text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-    }
+    @State private var words: [String] = []
 
     var body: some View {
-        let words = words
         FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(Array(words.enumerated()), id: \.offset) { index, word in
                 let shown = index < revealedCount
@@ -57,15 +54,28 @@ struct StreamingText: View {
             // Claimed before the reveal runs, so navigating away mid-animation and
             // back settles on the finished text instead of starting over.
             revealedText = text
+            words = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            let count = words.count
             revealedCount = 0
-            let step = min(Reveal.baseGap, Reveal.totalCap / Double(max(words.count - 1, 1)))
-            for index in words.indices {
-                withAnimation(Reveal.anim) { revealedCount = index + 1 }
-                guard index + 1 < words.count else { break }
-                try? await Task.sleep(for: .seconds(step))
+            let step = min(Reveal.baseGap, Reveal.totalCap / Double(max(count - 1, 1)))
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                while revealedCount < count {
+                    try Task.checkCancellation()
+                    let elapsed = start.duration(to: clock.now).components
+                    let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+                    let next = min(count, max(revealedCount + 1, Int(seconds / step) + 1))
+                    withAnimation(Reveal.anim) { revealedCount = next }
+                    if next < count {
+                        try await Task.sleep(for: .seconds(max(step, 1.0 / 60)))
+                    }
+                }
+                try await Task.sleep(for: .seconds(Reveal.duration))
+                try Task.checkCancellation()
+            } catch {
+                return
             }
-            try? await Task.sleep(for: .seconds(Reveal.duration))
-            guard !Task.isCancelled else { return }
             onFinished()
         }
     }
@@ -81,7 +91,7 @@ private struct FlowLayout: Layout {
         var y: CGFloat = 0
         var lineHeight: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = measure(subview, maxWidth: maxWidth)
             if x > 0, x + size.width > maxWidth {
                 x = 0
                 y += lineHeight + lineSpacing
@@ -93,12 +103,18 @@ private struct FlowLayout: Layout {
         return CGSize(width: maxWidth == .infinity ? x : maxWidth, height: y + lineHeight)
     }
 
+    private func measure(_ subview: LayoutSubview, maxWidth: CGFloat) -> CGSize {
+        let ideal = subview.sizeThatFits(.unspecified)
+        guard ideal.width > maxWidth else { return ideal }
+        return subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+    }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         var x = bounds.minX
         var y = bounds.minY
         var lineHeight: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = measure(subview, maxWidth: bounds.width)
             if x > bounds.minX, x + size.width > bounds.maxX {
                 x = bounds.minX
                 y += lineHeight + lineSpacing

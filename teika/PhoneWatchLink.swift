@@ -30,8 +30,8 @@ final class PhoneWatchLink: NSObject {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         session.delegate = self
-        session.activate()
         queue = PendingClip.restoreAll()
+        session.activate()
         observeTranscriber()
         kickDrain()
         // A background delivery does not necessarily create a visible SwiftUI task.
@@ -66,9 +66,15 @@ final class PhoneWatchLink: NSObject {
         }
     }
 
+    func resumePendingClips() {
+        guard drain == nil else { return }
+        queue = PendingClip.restoreAll()
+        kickDrain()
+    }
+
     // MARK: - Queue
 
-    private func enqueue(_ clip: PendingClip) {
+    private func enqueue(_ clip: PendingClip, sendsReceipt: Bool) {
         if let existing = try? store.note(forWatchClipID: clip.clipID) {
             clip.discard()
             reply(
@@ -77,16 +83,17 @@ final class PhoneWatchLink: NSObject {
                     message: nil))
             return
         }
-        guard !queue.contains(where: { $0.clipID == clip.clipID }) else { return }
-        queue.append(clip)
-        queue.sort { $0.recordedAt < $1.recordedAt }
-
-        guard transcriber.modelState == .ready else {
+        guard FileManager.default.fileExists(atPath: clip.audioURL.path) else { return }
+        let alreadyQueued = queue.contains { $0.clipID == clip.clipID }
+        if !alreadyQueued {
+            queue.append(clip)
+            queue.sort { $0.recordedAt < $1.recordedAt }
+        }
+        if sendsReceipt || (!alreadyQueued && transcriber.modelState != .ready) {
             reply(
                 ClipResult(
                     clipID: clip.clipID, outcome: .deferred, characters: 0,
                     message: "Queued on iPhone"))
-            return
         }
         kickDrain()
     }
@@ -94,7 +101,9 @@ final class PhoneWatchLink: NSObject {
     /// Pauses without removing anything whenever the model is not ready. The scheduler
     /// itself provides local-next priority and serialises all AsrManager access.
     private func kickDrain() {
-        guard drain == nil, !queue.isEmpty, transcriber.modelState == .ready else { return }
+        guard drain == nil, !queue.isEmpty, transcriber.modelState == .ready,
+              WCSession.default.activationState == .activated
+        else { return }
         beginBackgroundTask()
         drain = Task { [weak self] in
             guard let self else { return }
@@ -119,10 +128,23 @@ final class PhoneWatchLink: NSObject {
 
     /// Returns false only for a dependency failure that should pause the persistent drain.
     private func process(_ clip: PendingClip) async -> Bool {
+        // A previous attempt can have committed before the app was suspended.
+        if let existing = try? store.note(forWatchClipID: clip.clipID) {
+            reply(ClipResult(clipID: clip.clipID, outcome: .saved,
+                             characters: existing.text.count, message: nil))
+            clip.discard()
+            return true
+        }
         let samples: [Float]
         do {
-            samples = try ClipDecoder.decodeMono16k(clip.audioURL)
+            let url = clip.audioURL
+            samples = try await Task.detached(priority: .userInitiated) {
+                try ClipDecoder.decodeMono16k(url)
+            }.value
         } catch {
+            if !UIApplication.shared.isProtectedDataAvailable {
+                return false
+            }
             reply(
                 ClipResult(
                     clipID: clip.clipID, outcome: .failed, characters: 0,
@@ -160,7 +182,7 @@ final class PhoneWatchLink: NSObject {
         do {
             let insertion = try store.addWatchNote(
                 text: text, createdAt: clip.recordedAt, clipID: clip.clipID)
-            if insertion.inserted { inbox.deliver(text) }
+            if insertion.inserted { inbox.deliver(clipID: clip.clipID) }
             reply(
                 ClipResult(
                     clipID: clip.clipID, outcome: .saved, characters: text.count,
@@ -215,7 +237,10 @@ extension PhoneWatchLink: WCSessionDelegate {
         _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        Task { @MainActor in self.pushReadiness() }
+        Task { @MainActor in
+            self.pushReadiness()
+            self.kickDrain()
+        }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -235,99 +260,25 @@ extension PhoneWatchLink: WCSessionDelegate {
     /// The inbox URL disappears when this callback returns, so adoption is synchronous.
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
         guard let clip = PendingClip.adopt(file) else {
-            log.error("could not adopt an incoming clip; it is lost")
+            log.error("could not adopt an incoming clip")
             return
         }
         log.info("received clip \(clip.clipID, privacy: .public)")
-        Task { @MainActor in self.enqueue(clip) }
+        let sendsReceipt = file.metadata?[ClipTransfer.Keys.acceptsQueuedReceipt] as? Bool == true
+        Task { @MainActor in self.enqueue(clip, sendsReceipt: sendsReceipt) }
     }
 }
 
-/// A received recording held on disk until local processing has definitively finished.
-nonisolated struct PendingClip: Codable, Equatable {
-    let clipID: String
-    let recordedAt: Date
-
-    static let directory: URL = {
-        let base = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("PendingClips", isDirectory: true)
-    }()
-
-    var audioURL: URL { audioURL(in: Self.directory) }
-    var sidecarURL: URL { sidecarURL(in: Self.directory) }
-
-    func audioURL(in directory: URL) -> URL {
-        directory.appendingPathComponent("\(clipID).m4a")
-    }
-
-    func sidecarURL(in directory: URL) -> URL {
-        directory.appendingPathComponent("\(clipID).json")
-    }
-
+nonisolated extension PendingClip {
     static func adopt(_ file: WCSessionFile) -> PendingClip? {
         let metadata = file.metadata ?? [:]
-        let clipID = metadata[ClipTransfer.Keys.clipID] as? String ?? UUID().uuidString
+        guard let clipID = metadata[ClipTransfer.Keys.clipID] as? String,
+              UUID(uuidString: clipID) != nil
+        else { return nil }
         let recordedAt = (metadata[ClipTransfer.Keys.recordedAt] as? TimeInterval)
             .map(Date.init(timeIntervalSince1970:)) ?? .now
-        let clip = PendingClip(clipID: clipID, recordedAt: recordedAt)
-
-        let fm = FileManager.default
-        do {
-            try prepareDirectory(at: directory)
-            // An outstanding persistent transfer can be retried. Keep the first adopted
-            // copy until its processing outcome is known and discard only the duplicate.
-            if fm.fileExists(atPath: clip.audioURL.path),
-               fm.fileExists(atPath: clip.sidecarURL.path)
-            {
-                try? fm.removeItem(at: file.fileURL)
-                if let data = try? Data(contentsOf: clip.sidecarURL),
-                   let existing = try? JSONDecoder().decode(PendingClip.self, from: data)
-                {
-                    return existing
-                }
-                return clip
-            }
-            try fm.moveItem(at: file.fileURL, to: clip.audioURL)
-            try JSONEncoder().encode(clip).write(to: clip.sidecarURL, options: .atomic)
-        } catch {
-            return nil
-        }
-        return clip
-    }
-
-    static func restoreAll(in directory: URL = Self.directory) -> [PendingClip] {
-        let fm = FileManager.default
-        try? prepareDirectory(at: directory)
-        guard let entries = try? fm.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil)
-        else { return [] }
-        return entries
-            .filter { $0.pathExtension == "json" }
-            .compactMap { url in
-                guard let data = try? Data(contentsOf: url),
-                      let clip = try? JSONDecoder().decode(PendingClip.self, from: data),
-                      fm.fileExists(atPath: clip.audioURL(in: directory).path)
-                else {
-                    try? fm.removeItem(at: url)
-                    return nil
-                }
-                return clip
-            }
-            .sorted { $0.recordedAt < $1.recordedAt }
-    }
-
-    func discard(from directory: URL = Self.directory) {
-        let fm = FileManager.default
-        try? fm.removeItem(at: audioURL(in: directory))
-        try? fm.removeItem(at: sidecarURL(in: directory))
-    }
-
-    private static func prepareDirectory(at directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var directoryURL = directory
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? directoryURL.setResourceValues(values)
+        return try? adopt(
+            from: file.fileURL, clip: PendingClip(clipID: clipID, recordedAt: recordedAt),
+            in: directory)
     }
 }

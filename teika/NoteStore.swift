@@ -17,11 +17,16 @@ final class NoteStore {
 
     let container: ModelContainer
     let defaults: UserDefaults
+    private let save: (ModelContext) throws -> Void
     var onNoteSaved: (() -> Void)?
     /// Separate from `onNoteSaved`, which the task exporter owns.
     var onVaultNoteSaved: (() -> Void)?
 
-    init(inMemory: Bool = false, defaults: UserDefaults = .standard, storeURL: URL? = nil) throws {
+    init(
+        inMemory: Bool = false, defaults: UserDefaults = .standard, storeURL: URL? = nil,
+        save: @escaping (ModelContext) throws -> Void = { try $0.save() }
+    ) throws {
+        self.save = save
         self.defaults = defaults
         let configuration: ModelConfiguration
         if let storeURL {
@@ -36,10 +41,7 @@ final class NoteStore {
     func add(text: String, createdAt: Date = .now) throws -> Note {
         let note = Note(text: text, createdAt: createdAt)
         prepareTaskExport(note)
-        container.mainContext.insert(note)
-        try container.mainContext.save()
-        onNoteSaved?()
-        onVaultNoteSaved?()
+        try insert(note)
         return note
     }
 
@@ -57,11 +59,22 @@ final class NoteStore {
         }
         let note = Note(text: text, createdAt: createdAt, watchClipID: clipID)
         prepareTaskExport(note)
-        container.mainContext.insert(note)
-        try container.mainContext.save()
+        try insert(note)
+        return WatchInsert(note: note, inserted: true)
+    }
+
+    private func insert(_ note: Note) throws {
+        let context = container.mainContext
+        context.insert(note)
+        do {
+            try save(context)
+        } catch {
+            // Remove only this failed insert. Other edits may be pending here.
+            context.delete(note)
+            throw error
+        }
         onNoteSaved?()
         onVaultNoteSaved?()
-        return WatchInsert(note: note, inserted: true)
     }
 
     private func prepareTaskExport(_ note: Note) {
