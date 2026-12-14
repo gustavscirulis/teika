@@ -14,6 +14,7 @@ struct NotesListView: View {
     /// Debug-only value fixtures for App Store captures. This never changes the query or
     /// its model context, and the sample rows expose no edit or delete actions.
     let showsAppStoreScreenshots: Bool
+    var onNoteDeleted: () -> Void = {}
     @State private var showCopied = false
     @State private var searchText = ""
     @State private var showsRecordingSetup = false
@@ -193,14 +194,15 @@ struct NotesListView: View {
     }
 
     private var notesList: some View {
-        List {
+        let sections = noteSections
+        return List {
             if showsRecordingShortcutPrompt {
                 Section {
                     recordingSetupButton
                 }
             }
 
-            if filteredNotes.isEmpty {
+            if sections.isEmpty {
                 Section {
                     ContentUnavailableView.search(text: searchText)
                         .frame(maxWidth: .infinity, minHeight: 300)
@@ -208,7 +210,7 @@ struct NotesListView: View {
                         .listRowSeparator(.hidden)
                 }
             } else {
-                ForEach(noteSections) { section in
+                ForEach(sections) { section in
                     Section(section.title) {
                         ForEach(section.notes) { note in
                             noteRow(note, showsDate: section.showsDate)
@@ -244,6 +246,7 @@ struct NotesListView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 context.delete(note)
+                onNoteDeleted()
             } label: {
                 Label("Delete", systemImage: "trash")
             }

@@ -21,11 +21,19 @@ struct ContentView: View {
     let watchInbox: WatchNoteInbox
     let exporter: TaskExportCoordinator
     @Environment(ObsidianExporter.self) private var obsidian: ObsidianExporter?
-    @Query private var notes: [Note]
+    var resumeWatchClips: () -> Void = {}
+    @State private var unsavedNotes: [UnsavedNote] = []
+
+    private struct UnsavedNote: Identifiable {
+        let id = UUID()
+        let text: String
+        let createdAt = Date.now
+    }
     @AppStorage("showsRecordingShortcutPrompt") private var showsRecordingShortcutPrompt = true
     private let launcher = RecordingLauncher.shared
     @State private var path: [Route] = []
     @State private var activeTranscript: ActiveTranscript?
+    @State private var lastPhoneDictationAt: Date?
     @State private var armedStart: Date?
     @State private var launchNotice: String?
     /// Identity for the transcript reveal, bumped once per transcription. Deliberately
@@ -109,10 +117,11 @@ struct ContentView: View {
                         path: $path,
                         showsRecordingShortcutPrompt: recordingShortcutPromptBinding,
                         showsEmptyState: showsEmptyNotesState,
-                        showsAppStoreScreenshots: showsAppStoreScreenshots
+                        showsAppStoreScreenshots: showsAppStoreScreenshots,
+                        onNoteDeleted: exporter.refresh
                     )
                 case .note(let note):
-                    NoteDetailView(note: note)
+                    NoteDetailView(note: note, onNoteDeleted: exporter.refresh)
                 case .settings:
                     SettingsView(exporter: exporter)
                 }
@@ -135,6 +144,18 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                if let draft = unsavedNotes.first {
+                    VStack(spacing: 8) {
+                        Text(unsavedNotes.count == 1 ? "Note couldn’t be saved" :
+                             "\(unsavedNotes.count) notes couldn’t be saved")
+                        HStack(spacing: 20) {
+                            Button("Retry save") { retrySave(draft) }
+                            Button("Copy unsaved text") { copyToClipboard(draft.text) }
+                        }
+                    }
+                    .padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
                 if exporter.showsSuccess {
                     Label(exporter.successMessage, systemImage: "checkmark")
                         .padding(.horizontal, 16)
@@ -164,7 +185,6 @@ struct ContentView: View {
             exporter.updateAvailability(
                 isActive: scenePhase == .active, canDispatch: exportAvailability)
         }
-        .onChange(of: notes.count) { exporter.refresh() }
         .onChange(of: scenePhase) { _, phase in
             // Catch up on anything that failed (iCloud offline, say) when coming back,
             // and finish writing before iOS suspends the app.
@@ -205,10 +225,13 @@ struct ContentView: View {
                 #endif
                 // Only dictation started on *this* device reaches here; one from the
                 // watch is saved by `PhoneWatchLink` and arrives through `watchInbox`.
-                if let note = try? store.add(text: text) {
-                    present(.note(note))
-                } else {
-                    present(.plain(text))
+                let draft = UnsavedNote(text: text)
+                lastPhoneDictationAt = draft.createdAt
+                do {
+                    present(.note(try store.add(text: text, createdAt: draft.createdAt)))
+                } catch {
+                    unsavedNotes.append(draft)
+                    present(.unsaved(draft))
                 }
             }
             presentWatchNote()
@@ -258,17 +281,19 @@ struct ContentView: View {
         // A clip that lands while the app is already open. Anything transcribed with the
         // app in the background is left in the inbox for the scene phase change below,
         // so the reveal plays for someone who is actually there to watch it.
-        .onChange(of: watchInbox.pendingText) {
+        .onChange(of: watchInbox.pending) {
             presentWatchNote()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 armedStart = nil
+                lastPhoneDictationAt = nil
                 #if DEBUG
                 screenshotAudioMonitor.stop()
                 #endif
             }
             if phase == .active {
+                resumeWatchClips()
                 presentWatchNote()
                 #if DEBUG
                 if showsScreenshotRecording && AppStoreScreenshotContent.launchScene == nil {
@@ -331,13 +356,12 @@ struct ContentView: View {
         return showCopied
     }
 
-    /// What the transcript area is showing. Two cases because the sources age
-    /// differently: a note dictated here is a live model that has to stop being read the
-    /// moment it is deleted from the library, while a transcript handed over from the
-    /// watch is a plain string left behind by a launch that has since ended.
+    /// Saved transcripts follow edits and deletions. Unsaved dictation and handoffs
+    /// written by earlier app versions can provide text without a model.
     private enum ActiveTranscript {
         case note(Note)
         case plain(String)
+        case unsaved(UnsavedNote)
 
         /// Nil once a note showing here has been deleted from the library — reading any
         /// property of a destroyed model object traps.
@@ -346,6 +370,8 @@ struct ContentView: View {
             case .note(let note):
                 guard !note.isDeleted, note.modelContext != nil else { return nil }
                 return note.text
+            case .unsaved(let draft):
+                return draft.text
             case .plain(let text):
                 return text
             }
@@ -386,8 +412,33 @@ struct ContentView: View {
         case .idle:
             break
         }
-        guard let text = watchInbox.take() else { return }
-        present(.plain(text))
+        switch watchInbox.pending {
+        case .note(let clipID):
+            do {
+                let note = try store.note(forWatchClipID: clipID)
+                _ = watchInbox.take()
+                guard let note else { return }
+                // Older Watch work can finish just before or after local inference.
+                // Keep the new phone dictation visible and copied in both cases.
+                if let lastPhoneDictationAt, note.createdAt <= lastPhoneDictationAt { return }
+                present(.note(note))
+            } catch {
+                // Leave the handoff available for the next foreground visit.
+            }
+        case .legacyText(let text):
+            _ = watchInbox.take()
+            if lastPhoneDictationAt == nil { present(.plain(text)) }
+        case nil:
+            break
+        }
+    }
+
+    private func retrySave(_ draft: UnsavedNote) {
+        guard let note = try? store.add(text: draft.text, createdAt: draft.createdAt) else { return }
+        unsavedNotes.removeAll { $0.id == draft.id }
+        if case .unsaved(let current) = activeTranscript, current.id == draft.id {
+            activeTranscript = .note(note)
+        }
     }
 
     private var transcriptView: some View {

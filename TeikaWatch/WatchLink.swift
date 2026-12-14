@@ -31,7 +31,13 @@ final class WatchLink: NSObject {
     }
     private static let modelReadyKey = "teika.modelReady"
 
-    private var outstanding: Set<String> = []
+    private var nextRetry: [String: Date] = [:]
+    private var retryTask: Task<Void, Never>?
+    private var pendingFailure: String? {
+        get { UserDefaults.standard.string(forKey: "teika.pendingWatchFailure") }
+        set { UserDefaults.standard.set(newValue, forKey: "teika.pendingWatchFailure") }
+    }
+    private static let retryDelay: TimeInterval = 60
     private var enqueuedTransfers: Set<String> = []
     private var resetToIdle: Task<Void, Never>?
     private var isActive = true
@@ -69,7 +75,7 @@ final class WatchLink: NSObject {
             return
         }
         hasActivated = true
-        WatchRecorder.sweepStaleClips()
+        WatchOutboxClip.recoverCaptures()
         guard WCSession.isSupported() else {
             phase = .blocked("This watch can't connect to your iPhone.")
             return
@@ -90,9 +96,15 @@ final class WatchLink: NSObject {
         guard active != isActive else { return }
         isActive = active
         log.info("scene active: \(active)")
-        guard active else { return }
+        guard active else {
+            retryTask?.cancel()
+            retryTask = nil
+            return
+        }
+        if !isRecording { WatchOutboxClip.recoverCaptures() }
         reconcileOutbox()
         refreshGate()
+        showPendingFailure()
     }
 
     // MARK: - Gate
@@ -206,6 +218,7 @@ final class WatchLink: NSObject {
         guard let recording = recorder.stop() else {
             WatchHaptics.recordingEnded()
             refreshGateFromRest()
+            showPendingFailure()
             return
         }
 
@@ -219,10 +232,10 @@ final class WatchLink: NSObject {
             WatchHaptics.recordingEnded()
             phase = wasReachable ? .sent : .queued
             scheduleConfirmationClear()
+            showPendingFailure()
         } catch {
-            try? FileManager.default.removeItem(at: recording.url)
             WatchHaptics.recordingEnded()
-            phase = .notice("Couldn't queue that recording. Try again.")
+            phase = .notice("Couldn't queue the recording. It will retry when you reopen Teika.")
             scheduleNoticeClear()
         }
     }
@@ -236,7 +249,7 @@ final class WatchLink: NSObject {
         else { return }
         session.transferFile(clip.audioURL, metadata: clip.metadata)
         enqueuedTransfers.insert(clip.clipID)
-        outstanding.insert(clip.clipID)
+        nextRetry[clip.clipID] = .now.addingTimeInterval(Self.retryDelay)
     }
 
     /// Reconciles app-owned files against WatchConnectivity's system-owned queue. Any
@@ -251,29 +264,55 @@ final class WatchLink: NSObject {
                 $0.file.metadata?[ClipTransfer.Keys.clipID] as? String
             })
         enqueuedTransfers = systemIDs
-        outstanding.formUnion(systemIDs)
         for clip in WatchOutboxClip.needingTransfer(
             WatchOutboxClip.restoreAll(), outstandingIDs: systemIDs)
         {
+            guard nextRetry[clip.clipID, default: .distantPast] <= .now else { continue }
             submit(clip)
+        }
+        scheduleRetry()
+    }
+
+    private func scheduleRetry() {
+        guard isActive, retryTask == nil, !nextRetry.isEmpty else { return }
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Self.retryDelay)) }
+            catch { return }
+            self?.retryTask = nil
+            self?.reconcileOutbox()
         }
     }
 
     // MARK: - Results and messages
 
     private func handle(_ result: ClipResult) {
-        guard outstanding.remove(result.clipID) != nil else { return }
-        log.info(
-            "result for clip \(result.clipID, privacy: .public): \(result.outcome.rawValue, privacy: .public)"
-        )
+        // A result can arrive just after the Watch app restarts.
+        guard let clip = WatchOutboxClip.clip(withID: result.clipID) else { return }
         switch result.outcome {
-        case .saved, .deferred:
-            break
-        case .modelNotDownloaded, .failed:
-            guard !isRecording else { return }
-            phase = .notice(result.message ?? "Couldn't transcribe that. Try again.")
-            scheduleNoticeClear()
+        case .deferred:
+            // The phone owns a copy, but it can still report a terminal failure.
+            // Back off while the phone waits for its model or storage.
+            do {
+                if clip.acceptedByPhone != true { try clip.acknowledgePhoneReceipt() }
+                nextRetry.removeValue(forKey: result.clipID)
+            } catch {
+                scheduleRetry()
+            }
+        case .saved, .modelNotDownloaded, .failed:
+            nextRetry.removeValue(forKey: result.clipID)
+            clip.discard()
+            if result.outcome != .saved {
+                pendingFailure = result.message ?? "Couldn't transcribe that. Try again."
+                showPendingFailure()
+            }
         }
+    }
+
+    private func showPendingFailure() {
+        guard isActive, !isRecording, let pendingFailure else { return }
+        self.pendingFailure = nil
+        phase = .notice(pendingFailure)
+        scheduleNoticeClear()
     }
 
     private func scheduleConfirmationClear() {
@@ -365,11 +404,11 @@ extension WatchLink: WCSessionDelegate {
                 // Keep the app-owned file. A later activation, foreground return, or
                 // reachability change will submit it again.
                 log.error("transfer failed for clip \(clipID, privacy: .public): \(failure)")
-                self.outstanding.remove(clipID)
+                self.scheduleRetry()
                 return
             }
             log.info("transfer landed for clip \(clipID, privacy: .public)")
-            WatchOutboxClip.restoreAll().first { $0.clipID == clipID }?.discard()
+            self.scheduleRetry()
         }
     }
 }
