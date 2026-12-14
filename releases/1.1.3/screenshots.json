@@ -1,0 +1,6 @@
+{
+  "mode": "reuse",
+  "reviewed": true,
+  "reason": "The current recording, transcript, library and Watch previews still match their normal states. This patch changes transfer recovery, save-error feedback and work performed behind those screens.",
+  "sets": []
+}
