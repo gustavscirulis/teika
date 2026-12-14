@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "1.1.3",
   "build": 9,
-  "status": "prepared",
+  "status": "submitted",
   "date": "2026-12-14",
   "locale": "en-US",
   "previous_version_id": "f69caccb-b895-4f94-8912-6f141169e120",
@@ -29,5 +29,8 @@
     }
   ],
   "notes_reviewed": true,
-  "metadata_reviewed": true
+  "metadata_reviewed": true,
+  "build_id": "1fe60c44-b603-4b22-8940-74f3bd523cd0",
+  "version_id": "b424cab0-51cc-42a3-97fd-80e34bbb2687",
+  "submission_id": "20bf3807-9ff8-4419-828b-59402532c7b8"
 }
