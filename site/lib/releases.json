@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "1.1.3",
+      "date": "2026-12-14",
+      "notes": [
+        "Apple Watch recordings recover more reliably after interrupted transfers.",
+        "Retry notes that couldn’t be saved and keep your latest iPhone dictation on the clipboard."
+      ]
+    },
+    {
       "version": "1.1.2",
       "date": "2026-12-08",
       "notes": [
@@ -30,8 +38,5 @@
       ]
     }
   ],
-  "pending": [
-    "Teika recovers interrupted Apple Watch transfers, preserves your latest iPhone dictation on the clipboard, and lets you retry when a note can’t be saved.",
-    "Teika does less work while showing long transcripts and searching or editing notes."
-  ]
+  "pending": []
 }
