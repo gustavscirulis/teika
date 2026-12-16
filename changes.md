@@ -44,6 +44,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Internal
 
+- [stabilize-destination-ui-tests] Wait for Notes navigation to settle before opening Settings and run the connected vault test with isolated fixture data.
 - [noninteractive-destination-test-input] Isolate destination tests from Terminal input so the remembered-device test can run unattended.
 
 - [prefer-standard-validation-runtimes] Run release tests on standard iOS and watchOS simulator runtimes when available to avoid stalling on device-specific variants.

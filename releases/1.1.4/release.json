@@ -16,6 +16,11 @@
       "id": "noninteractive-destination-test-input",
       "group": "Internal",
       "text": "Isolate destination tests from Terminal input so the remembered-device test can run unattended."
+    },
+    {
+      "id": "stabilize-destination-ui-tests",
+      "group": "Internal",
+      "text": "Wait for Notes navigation to settle before opening Settings and run the connected vault test with isolated fixture data."
     }
   ],
   "notes_reviewed": true,

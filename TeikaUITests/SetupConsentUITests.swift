@@ -7,10 +7,10 @@ final class SetupConsentUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments += ["-noteExportDestination", "off", "-obsidianVaultBookmark", ""]
-        app.launch()
     }
 
     func testDownloadRequiresExplicitConfirmationAndCanBeDeclined() throws {
+        app.launch()
         let setupButton = app.buttons["Set Up Transcription"]
         XCTAssertTrue(setupButton.waitForExistence(timeout: 5))
 
@@ -39,17 +39,9 @@ final class SetupConsentUITests: XCTestCase {
     }
 
     func testSettingsAndAboutLinksAreAvailableFromNotesList() throws {
-        let notesButton = app.buttons["Notes"]
-        XCTAssertTrue(notesButton.waitForExistence(timeout: 5))
-        notesButton.tap()
-
-        let linksButton = app.buttons["Settings"]
-        XCTAssertTrue(linksButton.waitForExistence(timeout: 2))
-        linksButton.tap()
-
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 2))
+        app.launch()
+        openSettings()
         let appPicker = app.buttons["taskExportApp"]
-        XCTAssertTrue(appPicker.waitForExistence(timeout: 2))
         XCTAssertFalse(app.buttons["Destination"].exists)
         XCTAssertFalse(app.buttons["reminderExportList"].exists)
         appPicker.tap()
@@ -71,6 +63,7 @@ final class SetupConsentUITests: XCTestCase {
     }
 
     func testObsidianUsesTheDestinationPickerAndCancelsFolderSelection() {
+        app.launch()
         openSettings()
         let picker = app.buttons["taskExportApp"]
         let chooseFolder = app.buttons["Choose vault folder…"]
@@ -105,14 +98,16 @@ final class SetupConsentUITests: XCTestCase {
     }
 
     func testConnectedVaultSurvivesDestinationSwitchAndCanBeDisconnected() {
-        app.terminate()
-        app.launchArguments = ["-teika-debug-vault", NSTemporaryDirectory()]
+        app.launchArguments = [
+            "-teika-release-screenshot", "settings",
+            "-teika-debug-vault", NSTemporaryDirectory()
+        ]
         app.launch()
-        openSettings()
 
         let picker = app.buttons["taskExportApp"]
         let disconnect = app.buttons["Disconnect vault"]
         let changeVault = app.buttons["Choose another vault…"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(picker.label.contains("Obsidian"))
         XCTAssertTrue(changeVault.exists)
         XCTAssertTrue(disconnect.exists)
@@ -134,10 +129,11 @@ final class SetupConsentUITests: XCTestCase {
         let notes = app.buttons["Notes"]
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
         notes.tap()
+        XCTAssertTrue(app.navigationBars["Notes"].waitForExistence(timeout: 15), app.debugDescription)
         let settings = app.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.waitForExistence(timeout: 15), app.debugDescription)
         settings.tap()
-        XCTAssertTrue(app.buttons["taskExportApp"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["taskExportApp"].waitForExistence(timeout: 15), app.debugDescription)
     }
 
     func testAffirmativeActionStartsModelDownload() throws {
@@ -147,6 +143,7 @@ final class SetupConsentUITests: XCTestCase {
         guard liveDownloadEnabled else {
             throw XCTSkip("Pass RUN_MODEL_DOWNLOAD_TEST=YES to exercise the live 0.5 GB download.")
         }
+        app.launch()
         defer { app.terminate() }
 
         let setupButton = app.buttons["Set Up Transcription"]
