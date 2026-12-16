@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "1.1.4",
+      "date": "2026-12-16",
+      "notes": [
+        "Choose Obsidian, Apple Reminders, or Things from the same Add notes to menu in Notes Settings."
+      ]
+    },
+    {
       "version": "1.1.3",
       "date": "2026-12-14",
       "notes": [
