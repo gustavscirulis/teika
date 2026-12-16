@@ -34,13 +34,12 @@ export default function Privacy() {
         <p>
           Recording on an Apple Watch works differently because the watch cannot run the
           speech recogniser itself. After you finish recording, the audio is kept in a
-          private outbox on the watch until Apple&rsquo;s WatchConnectivity service confirms
-          its transfer to your paired iPhone. This can happen later if the iPhone is
-          locked, out of range, or unavailable. The iPhone keeps a received recording
-          until local transcription finishes, including while the speech model is being
-          prepared or recovering from a temporary failure. Teika deletes each
-          device&rsquo;s copy when that stage finishes. Watch recordings are not uploaded
-          and do not leave your paired devices.
+          private outbox on the watch until Teika on your paired iPhone confirms receipt.
+          Transfer uses Apple&rsquo;s WatchConnectivity service and may happen later if the
+          iPhone is locked, out of range, or unavailable. The iPhone keeps a received
+          recording until local processing finishes, including while the speech model is
+          being prepared or recovering from a temporary failure. Watch recordings stay
+          on your paired devices.
         </p>
 
         <h2>Your notes</h2>
@@ -123,7 +122,7 @@ export default function Privacy() {
 
         <h2>Your clipboard</h2>
         <p>
-          Teika automatically writes each completed transcription to the system clipboard
+          Teika automatically copies the transcript it presents to the system clipboard
           so you can paste it into another app. Teika never reads from the clipboard.
           Other apps may be able to read clipboard content under the controls provided by
           iOS.

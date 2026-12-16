@@ -76,7 +76,8 @@ with open('launch-args.jsonl', 'a') as log:
                    TEIKA_DEVELOPMENT_TEAM="TESTTEAM")
         return subprocess.run(
             ["bash", str(self.root / "run.sh"), "app", *arguments],
-            env=env, capture_output=True, text=True, timeout=15,
+            # Exercise the noninteractive path even when unittest runs in Terminal.
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
         )
 
     def assert_selected(self, query, scheme, destination, bundle):

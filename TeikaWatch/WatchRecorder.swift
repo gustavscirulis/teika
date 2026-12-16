@@ -58,15 +58,26 @@ final class WatchRecorder {
     func start() throws {
         guard !isRecording else { return }
 
+        let url = try WatchOutboxClip.newCaptureURL()
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .default)
-        try session.setActive(true)
+        do {
+            try session.setCategory(.record, mode: .default)
+            try session.setActive(true)
+        } catch {
+            try? session.setActive(false)
+            throw error
+        }
 
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("clip-\(UUID().uuidString).m4a")
-        let recorder = try AVAudioRecorder(url: url, settings: Self.settings)
-        recorder.isMeteringEnabled = true
-        guard recorder.record() else { throw RecorderError.couldNotStart }
+        let recorder: AVAudioRecorder
+        do {
+            recorder = try AVAudioRecorder(url: url, settings: Self.settings)
+            recorder.isMeteringEnabled = true
+            guard recorder.record() else { throw RecorderError.couldNotStart }
+        } catch {
+            try? session.setActive(false)
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
 
         self.recorder = recorder
         recordingStartedAt = .now
@@ -97,19 +108,6 @@ final class WatchRecorder {
         recorder.stop()
         teardown()
         try? FileManager.default.removeItem(at: url)
-    }
-
-    /// Clears clips left behind by a transfer that never finished, or by the app being
-    /// killed mid-recording. Cheap, and the alternative is a slowly filling temp
-    /// directory the user can never see.
-    static func sweepStaleClips() {
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(
-            at: fm.temporaryDirectory, includingPropertiesForKeys: nil)
-        else { return }
-        for url in entries where url.lastPathComponent.hasPrefix("clip-") {
-            try? fm.removeItem(at: url)
-        }
     }
 
     private func teardown() {

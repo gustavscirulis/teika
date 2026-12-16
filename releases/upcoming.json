@@ -32,6 +32,20 @@
         "obsidian-export-site-help"
       ],
       "text": "Save new voice notes as Markdown files in your Obsidian vault. Choose a vault folder in Notes Settings. Thanks to @danicrg for contributing this feature."
+    },
+    {
+      "changes": [
+        "durable-watch-recording-handoff",
+        "recover-unsaved-phone-transcripts",
+        "preserve-current-dictation-clipboard"
+      ],
+      "text": "Teika recovers interrupted Apple Watch transfers, preserves your latest iPhone dictation on the clipboard, and lets you retry when a note can’t be saved."
+    },
+    {
+      "changes": [
+        "reduce-recording-and-library-work"
+      ],
+      "text": "Teika does less work while showing long transcripts and searching or editing notes."
     }
   ]
 }

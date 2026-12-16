@@ -20,6 +20,8 @@ nonisolated enum ClipTransfer {
         static let modelReady = "modelReady"
         /// Message payload key carrying an encoded `ClipResult`.
         static let result = "result"
+        /// This Watch keeps tracking the clip after a durable receipt.
+        static let acceptsQueuedReceipt = "acceptsQueuedReceipt"
     }
 
     // No timeout lives here on purpose. The watch does not wait for a result: it confirms

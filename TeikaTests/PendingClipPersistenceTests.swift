@@ -16,6 +16,23 @@ final class PendingClipPersistenceTests: XCTestCase {
         XCTAssertEqual(PendingClip.restoreAll(in: directory), [clip])
     }
 
+    func testAudioWithoutSidecarRestoresAndRetryRepairsMetadata() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let clip = PendingClip(clipID: UUID().uuidString, recordedAt: Date(timeIntervalSince1970: 123))
+        let original = Data([1, 2, 3])
+        try original.write(to: clip.audioURL(in: directory))
+
+        XCTAssertEqual(PendingClip.restoreAll(in: directory).map(\.clipID), [clip.clipID])
+        let retry = directory.appendingPathComponent("retry.m4a")
+        try Data([4, 5]).write(to: retry)
+        XCTAssertEqual(try PendingClip.adopt(from: retry, clip: clip, in: directory), clip)
+        XCTAssertEqual(PendingClip.restoreAll(in: directory), [clip])
+        XCTAssertEqual(try Data(contentsOf: clip.audioURL(in: directory)), original)
+    }
+
     func testSidecarWithoutAudioIsNotRestored() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

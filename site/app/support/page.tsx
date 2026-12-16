@@ -63,8 +63,8 @@ export default function Support() {
         <p>
           You must complete transcription setup on the iPhone once before the watch can
           record. After that, the phone does not need to be nearby: the watch keeps each
-          recording until transfer succeeds, and the phone keeps received audio until its
-          speech model is ready to process it. If your watch says{' '}
+          recording until Teika on the iPhone confirms receipt. The phone keeps received
+          audio until processing finishes. If your watch says{' '}
           <strong>Finish setup on your iPhone</strong>, open Teika on your phone and
           complete the model download.
         </p>

@@ -1,0 +1,2 @@
+• Apple Watch recordings recover more reliably after interrupted transfers.
+• Retry notes that couldn’t be saved and keep your latest iPhone dictation on the clipboard.

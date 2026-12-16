@@ -10,8 +10,11 @@ struct NoteDetailView: View {
     @State private var didCopy = false
     @State private var isDeleting = false
     @State private var showsSaveError = false
+    @State private var hasUnreportedEdit = false
+    @State private var pendingSave: Task<Void, Never>?
 
     let note: Note
+    var onNoteDeleted: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -47,12 +50,14 @@ struct NoteDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .destructive) {
                     guard canEditNote else { return }
+                    pendingSave?.cancel()
                     isDeleting = true
                     isEditing = false
                     // Dismiss first: deleting while this view is still on screen leaves
                     // `body` re-evaluating against a destroyed model object.
                     dismiss()
                     context.delete(note)
+                    onNoteDeleted()
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -94,17 +99,28 @@ struct NoteDetailView: View {
             set: { text in
                 guard canEditNote, note.text != text else { return }
                 note.text = text
-                saveChanges()
-                obsidian?.noteEdited(note)
+                hasUnreportedEdit = true
+                pendingSave?.cancel()
+                pendingSave = Task { @MainActor in
+                    do { try await Task.sleep(for: .milliseconds(350)) }
+                    catch { return }
+                    saveChanges()
+                }
             }
         )
     }
 
     private func saveChanges() {
-        guard canEditNote, context.hasChanges else { return }
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard canEditNote else { return }
         do {
-            try context.save()
+            if context.hasChanges { try context.save() }
             showsSaveError = false
+            if hasUnreportedEdit {
+                hasUnreportedEdit = false
+                obsidian?.noteEdited(note)
+            }
         } catch {
             // Keep the model's unsaved text intact so a retry can persist it.
             showsSaveError = true

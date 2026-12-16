@@ -85,7 +85,9 @@ struct TeikaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(transcriber: transcriber, store: store, watchInbox: watchInbox, exporter: exporter)
+            ContentView(
+                transcriber: transcriber, store: store, watchInbox: watchInbox, exporter: exporter,
+                resumeWatchClips: watchLink.resumePendingClips)
                 .preferredColorScheme(.dark)
                 .environment(obsidian)
         }

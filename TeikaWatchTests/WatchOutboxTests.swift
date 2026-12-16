@@ -25,6 +25,25 @@ final class WatchOutboxTests: XCTestCase {
         XCTAssertTrue(WatchOutboxClip.restoreAll(in: directory).isEmpty)
     }
 
+    func testDurablePhoneReceiptReleasesAudioAndKeepsTrackingAcrossRestart() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let source = directory.appendingPathComponent("source.m4a")
+        try Data([1]).write(to: source)
+        let clip = try WatchOutboxClip.adopt(
+            .init(url: source, duration: 2, recordedAt: .now), in: directory)
+
+        try clip.acknowledgePhoneReceipt(in: directory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: clip.audioURL(in: directory).path))
+        XCTAssertTrue(WatchOutboxClip.restoreAll(in: directory).isEmpty)
+        let restored = try XCTUnwrap(WatchOutboxClip.clip(withID: clip.clipID, in: directory))
+        XCTAssertEqual(restored.acceptedByPhone, true)
+        restored.discard(from: directory)
+        XCTAssertNil(WatchOutboxClip.clip(withID: clip.clipID, in: directory))
+    }
+
     func testReconciliationKeepsFIFOAndSkipsSystemTransfers() {
         let clips = [
             clip("one", at: 1), clip("two", at: 2), clip("three", at: 3),

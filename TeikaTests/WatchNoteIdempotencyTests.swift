@@ -4,6 +4,24 @@ import XCTest
 
 @MainActor
 final class WatchNoteIdempotencyTests: XCTestCase {
+    func testFailedInsertLeavesNoNoteToAcknowledgeAndCanBeRetried() throws {
+        enum WriteFailure: Error { case injected }
+        var failsNextSave = true
+        let store = try NoteStore(inMemory: true, save: { context in
+            if failsNextSave {
+                failsNextSave = false
+                throw WriteFailure.injected
+            }
+            try context.save()
+        })
+        let date = Date(timeIntervalSince1970: 123)
+        XCTAssertThrowsError(try store.addWatchNote(text: "First attempt", createdAt: date, clipID: "clip"))
+        XCTAssertNil(try store.note(forWatchClipID: "clip"))
+        XCTAssertTrue(try store.addWatchNote(text: "Retry", createdAt: date, clipID: "clip").inserted)
+        XCTAssertFalse(try store.addWatchNote(text: "Redelivery", createdAt: date, clipID: "clip").inserted)
+        XCTAssertEqual(try store.container.mainContext.fetchCount(FetchDescriptor<Note>()), 1)
+    }
+
     func testDuplicateClipIDCreatesExactlyOneNote() throws {
         let store = try NoteStore(inMemory: true)
         let timestamp = Date(timeIntervalSince1970: 123)

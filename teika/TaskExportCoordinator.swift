@@ -38,6 +38,7 @@ final class TaskExportCoordinator {
     private var isActive = false
     private var canDispatch = false
     private var isOpening = false
+    @ObservationIgnored private var deliveryScheduled = false
 
     init(
         store: NoteStore,
@@ -139,12 +140,19 @@ final class TaskExportCoordinator {
 
     func refresh() {
         do {
-            queue = try store.container.mainContext.fetch(
-                FetchDescriptor<Note>(sortBy: [SortDescriptor(\Note.createdAt)]))
-                .filter { note in
-                    guard let state = note.exportState else { return false }
-                    return state != .exported && state != .skipped
-                }
+            let pending = TaskExportState.pending.rawValue
+            let inFlight = TaskExportState.inFlight.rawValue
+            let unconfirmed = TaskExportState.unconfirmed.rawValue
+            let failed = TaskExportState.failed.rawValue
+            let cancelled = TaskExportState.cancelled.rawValue
+            queue = try store.container.mainContext.fetch(FetchDescriptor<Note>(
+                predicate: #Predicate { note in
+                    note.thingsExportStateRaw == pending || note.thingsExportStateRaw == inFlight
+                        || note.thingsExportStateRaw == unconfirmed || note.thingsExportStateRaw == failed
+                        || note.thingsExportStateRaw == cancelled
+                },
+                sortBy: [SortDescriptor(\Note.createdAt)]))
+                .filter { !$0.isDeleted }
             // A write error is cleared only by a successful write, not a fetch.
         } catch {
             storageError = "Couldn’t read the task export queue. Your notes are still in Teika."
@@ -153,11 +161,15 @@ final class TaskExportCoordinator {
     }
 
     private func scheduleDelivery() {
+        guard !deliveryScheduled else { return }
+        deliveryScheduled = true
         Task { [weak self] in
             // Let the save caller present/copy its transcript, and let a scene's
             // recording request settle before deciding whether to leave the app.
             await Task.yield()
-            await self?.deliverNextIfPossible()
+            guard let self else { return }
+            self.deliveryScheduled = false
+            await self.deliverNextIfPossible()
         }
     }
 

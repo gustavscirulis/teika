@@ -19,12 +19,12 @@ let package = Package(
 )
 SWIFT
 for source in Note NoteStore TaskExportCoordinator ThingsExportURL TaskExportTypes RemindersDelivery \
-    ObsidianExporter VaultWriter VaultNoteTemplate MomentFormat; do
+    ObsidianExporter VaultWriter VaultNoteTemplate MomentFormat PendingClip WatchNoteInbox; do
     cp "$task_root/teika/$source.swift" "$test_dir/Sources/Teika/"
 done
 cp "$task_root/Shared/TeikaURL.swift" "$test_dir/Sources/Teika/"
 for test in ThingsExportTests RemindersExportTests NoteEditingTests WatchNoteIdempotencyTests \
-    ObsidianExportTests; do
+    ObsidianExportTests PendingClipPersistenceTests WatchNoteInboxTests; do
     cp "$task_root/TeikaTests/$test.swift" "$test_dir/Tests/TeikaTests/"
 done
 swift test --package-path "$test_dir" --disable-sandbox

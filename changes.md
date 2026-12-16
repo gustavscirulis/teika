@@ -32,12 +32,19 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Fixed
 
+- [durable-watch-recording-handoff] Recover interrupted Apple Watch transfers and keep tracking queued recordings so Teika can report failures.
+- [recover-unsaved-phone-transcripts] Show when an iPhone note could not be saved and let people retry or copy the text.
+- [preserve-current-dictation-clipboard] Keep a fresh iPhone dictation on the clipboard when an older Watch note finishes during recording.
+- [reduce-recording-and-library-work] Decode Watch audio off the main thread and reduce work when revealing, searching, editing, and exporting notes.
+
 - [store-description-and-screenshot-order] Explain saved-note editing and optional Apple Reminders or Things tasks in the main App Store description, and show Settings last in the iPhone and iPad screenshot sets.
 
 - [task-delivery-recovery] Recover failed deliveries with Retry or Skip, and require confirmation before retrying an unconfirmed task to avoid duplicates.
 - [task-description-content] Avoid repeating a complete task title in its description while preserving extra lines, truncated titles, and a marked excerpt for transcripts beyond Things' limit.
 
 ## Internal
+
+- [noninteractive-destination-test-input] Isolate destination tests from Terminal input so the remembered-device test can run unattended.
 
 - [prefer-standard-validation-runtimes] Run release tests on standard iOS and watchOS simulator runtimes when available to avoid stalling on device-specific variants.
 - [obsidian-export-regression-coverage] Run the Obsidian export tests in the macOS export test package, including a concurrent edit during an update and a relaunch after Teika is killed mid-create.

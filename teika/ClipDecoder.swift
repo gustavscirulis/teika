@@ -6,7 +6,7 @@ import AVFoundation
 /// 32 KB/s for the equivalent 16-bit PCM. That difference is the whole reason the
 /// round trip feels immediate rather than like a file sync, and decoding it back is
 /// this file's only job.
-enum ClipDecoder {
+nonisolated enum ClipDecoder {
     enum DecodeError: Error {
         case unreadable
         case unsupportedFormat
@@ -22,8 +22,7 @@ enum ClipDecoder {
     static func decodeMono16k(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let source = file.processingFormat
-        let frames = AVAudioFrameCount(file.length)
-        guard frames > 0,
+        guard let frames = AVAudioFrameCount(exactly: file.length), frames > 0,
               let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: frames)
         else { throw DecodeError.unreadable }
         try file.read(into: input)
@@ -42,7 +41,8 @@ enum ClipDecoder {
         else { throw DecodeError.unsupportedFormat }
 
         let ratio = target.sampleRate / source.sampleRate
-        let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio) + 1024
+        guard let capacity = AVAudioFrameCount(exactly: (Double(input.frameLength) * ratio).rounded(.up) + 1024)
+        else { throw DecodeError.unsupportedFormat }
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity)
         else { throw DecodeError.unsupportedFormat }
 

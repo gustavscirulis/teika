@@ -79,11 +79,12 @@ Confirmed, from the code:
 - One control: a circle to start and stop. Recording state is a red glass circle.
 - Transcription runs on the iPhone. iPhone audio is held in memory and
   discarded; a stopped iPhone recording waits there if its cached model is still
-  loading. Watch audio stays in a persistent device-local outbox until transfer
-  succeeds, then stays on the iPhone until processing finishes. Recordings are
-  never uploaded.
-- Every completed transcription is copied to the system clipboard automatically
-  and confirmed with a "Copied to clipboard" pill for 1.5 s.
+  loading. Watch audio stays in a persistent device-local outbox until the
+  iPhone confirms it has retained the recording. The iPhone keeps its copy until
+  processing finishes. Recordings are never uploaded.
+- Teika copies the transcript it presents to the system clipboard and shows a
+  "Copied to clipboard" pill for 1.5 s. If a Watch note arrives during an iPhone
+  dictation, it stays in the library and the iPhone dictation takes precedence.
 - Notes are saved locally via SwiftData, searchable across their full text, listed,
   reopenable, editable with automatic saving, re-copyable, and deletable.
 - Notes’ Settings offers Off, Apple Reminders, Things, or Obsidian as a single
