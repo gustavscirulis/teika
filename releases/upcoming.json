@@ -46,6 +46,12 @@
         "reduce-recording-and-library-work"
       ],
       "text": "Teika does less work while showing long transcripts and searching or editing notes."
+    },
+    {
+      "changes": [
+        "obsidian-destination-picker"
+      ],
+      "text": "Choose Obsidian, Apple Reminders, or Things from the same Add notes to menu in Notes Settings."
     }
   ]
 }

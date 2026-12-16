@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "version": "1.1.4",
+  "build": 10,
+  "status": "prepared",
+  "date": "2026-12-16",
+  "locale": "en-US",
+  "previous_version_id": "b424cab0-51cc-42a3-97fd-80e34bbb2687",
+  "changes": [
+    {
+      "id": "obsidian-destination-picker",
+      "group": "Changed",
+      "text": "Choose Obsidian from the same Add notes to picker as Apple Reminders and Things, with vault setup shown when Obsidian is selected."
+    },
+    {
+      "id": "noninteractive-destination-test-input",
+      "group": "Internal",
+      "text": "Isolate destination tests from Terminal input so the remembered-device test can run unattended."
+    }
+  ],
+  "notes_reviewed": true,
+  "metadata_reviewed": true
+}
