@@ -1,5 +1,33 @@
 import Foundation
 
+enum NoteExportDestination: String, CaseIterable {
+    case off, reminders, things, obsidian
+
+    static let preferenceKey = "noteExportDestination"
+
+    var title: String { self == .obsidian ? "Obsidian" : taskApp.title }
+    var taskApp: TaskExportApp { TaskExportApp(rawValue: rawValue) ?? .off }
+
+    init(taskApp: TaskExportApp) {
+        self = Self(rawValue: taskApp.rawValue) ?? .off
+    }
+
+    @MainActor static func load(from defaults: UserDefaults) -> Self {
+        if let raw = defaults.string(forKey: preferenceKey) {
+            return Self(rawValue: raw) ?? .off
+        }
+        let destination: Self
+        if defaults.bool(forKey: ObsidianExporter.enabledKey),
+           defaults.data(forKey: ObsidianExporter.bookmarkKey) != nil {
+            destination = .obsidian
+        } else {
+            destination = Self(taskApp: TaskExportApp.legacySelection(in: defaults))
+        }
+        defaults.set(destination.rawValue, forKey: preferenceKey)
+        return destination
+    }
+}
+
 enum TaskExportApp: String, CaseIterable {
     case off, reminders, things
 
@@ -13,7 +41,7 @@ enum TaskExportApp: String, CaseIterable {
 
     var receiptName: String { self == .reminders ? "Reminders" : "Things" }
 
-    @MainActor static func selected(in defaults: UserDefaults) -> Self {
+    @MainActor static func legacySelection(in defaults: UserDefaults) -> Self {
         if let raw = defaults.string(forKey: TaskExportCoordinator.appKey) {
             return Self(rawValue: raw) ?? .off
         }

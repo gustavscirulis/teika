@@ -16,20 +16,23 @@ struct SettingsView: View {
         Form {
             Section {
                 Picker("Add notes to", selection: Binding(
-                    get: { exporter.app }, set: { app in
-                        exporter.setApp(app)
-                        if app == .reminders {
+                    get: { exporter.exportDestination }, set: { destination in
+                        exporter.setExportDestination(destination)
+                        if destination == .reminders {
                             Task { await exporter.requestRemindersAccess() }
+                        } else if destination == .obsidian {
+                            obsidian?.syncAllPending()
                         }
                     })) {
-                    ForEach(TaskExportApp.allCases, id: \.self) { app in
-                        Text(app.title).tag(app)
+                    ForEach(NoteExportDestination.allCases, id: \.self) { destination in
+                        Text(destination.title).tag(destination)
                     }
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("taskExportApp")
 
-                if exporter.app == .things {
+                switch exporter.exportDestination {
+                case .things:
                     Picker("Destination", selection: Binding(
                         get: { exporter.destination }, set: { exporter.setDestination($0) })) {
                         ForEach(ThingsDestination.allCases, id: \.self) { destination in
@@ -38,15 +41,29 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu)
                     Link("Get Things", destination: URL(string: "https://culturedcode.com/things/")!)
-                } else if exporter.app == .reminders {
+                case .reminders:
                     remindersOptions
+                case .obsidian:
+                    if let obsidian { obsidianOptions(obsidian) }
+                case .off:
+                    EmptyView()
                 }
             } footer: {
-                switch exporter.app {
+                switch exporter.exportDestination {
                 case .things: Text("Things opens briefly to add new notes.")
                 case .reminders: Text("New notes are added without leaving Teika.")
-                case .off: Text("Automatically turn new notes into tasks.")
+                case .obsidian:
+                    if obsidian?.hasVault == true {
+                        Text("Each new note becomes its own Markdown file. Edits in Teika update it until the file is changed in Obsidian.")
+                    } else {
+                        Text("Choose your vault folder to save new notes as Markdown files. For example, iCloud Drive › Obsidian › My Vault.")
+                    }
+                case .off: Text("Choose where to send new notes automatically.")
                 }
+            }
+
+            if exporter.exportDestination == .obsidian, let obsidian, obsidian.hasVault {
+                vaultNoteOptions(obsidian)
             }
 
             if exporter.needsAttention {
@@ -57,6 +74,10 @@ struct SettingsView: View {
                     } else if let note = exporter.blockedNote {
                         Text(note.title).font(.headline)
                         Text(message(for: note)).foregroundStyle(.secondary)
+                        if !exporter.isEnabled {
+                            Text("Select Apple Reminders or Things above to resume task exports.")
+                                .foregroundStyle(.secondary)
+                        }
                         if note.taskExportFailureRaw == TaskExportFailure.remindersAccess.rawValue {
                             openSettingsLink
                         }
@@ -73,8 +94,6 @@ struct SettingsView: View {
                     }
                 }
             }
-
-            if let obsidian { obsidianSections(obsidian) }
 
             Section {
                 Link(destination: URL(string: "https://teika.app/privacy/")!) {
@@ -93,7 +112,9 @@ struct SettingsView: View {
         .fileImporter(isPresented: $choosesVault, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { obsidian?.chooseVault(url) }
         }
-        .task { await obsidian?.refreshSettings() }
+        .task(id: exporter.exportDestination) {
+            if exporter.exportDestination == .obsidian { await obsidian?.refreshSettings() }
+        }
         .task {
             if exporter.app == .reminders { await exporter.requestRemindersAccess() }
             else { exporter.refreshReminders() }
@@ -119,58 +140,46 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private func obsidianSections(_ obsidian: ObsidianExporter) -> some View {
+    private func obsidianOptions(_ obsidian: ObsidianExporter) -> some View {
+        if obsidian.hasVault {
+            LabeledContent("Vault", value: obsidian.vaultName ?? "Connected")
+            Button("Choose another vault…") { choosesVault = true }
+            Button("Disconnect vault", role: .destructive) { obsidian.removeVault() }
+        } else {
+            Button("Choose vault folder…") { choosesVault = true }
+        }
+        if let error = obsidian.setupError ?? obsidian.lastError {
+            Text(error).foregroundStyle(.red)
+        }
+    }
+
+    private func vaultNoteOptions(_ obsidian: ObsidianExporter) -> some View {
         Section {
-            if let name = obsidian.vaultName {
-                Toggle("Save notes to Obsidian", isOn: Binding(
-                    get: { obsidian.isEnabled }, set: { obsidian.setEnabled($0) }))
-                LabeledContent("Vault", value: name)
-                Button("Choose another vault…") { choosesVault = true }
-                Button("Disconnect vault", role: .destructive) { obsidian.removeVault() }
-            } else {
-                Button("Choose vault folder…") { choosesVault = true }
-            }
-            if let error = obsidian.setupError ?? obsidian.lastError {
-                Text(error).foregroundStyle(.red)
+            overrideField(
+                "Folder", placeholder: obsidian.vaultSettings.map {
+                    $0.folder.trimmed.isEmpty || $0.folder == "/" ? "Vault root" : $0.folder
+                } ?? "Vault root",
+                text: Binding(get: { obsidian.overrides.folder },
+                              set: { obsidian.overrides.folder = $0 }))
+            overrideField(
+                "File name", placeholder: obsidian.vaultSettings?.filenameFormat
+                    ?? VaultNoteSettings.defaultFilenameFormat,
+                text: Binding(get: { obsidian.overrides.filenameFormat },
+                              set: { obsidian.overrides.filenameFormat = $0 }))
+            overrideField(
+                "Template", placeholder: obsidian.vaultSettings.map {
+                    $0.templatePath.trimmed.isEmpty ? "None" : $0.templatePath
+                } ?? "None",
+                text: Binding(get: { obsidian.overrides.templatePath },
+                              set: { obsidian.overrides.templatePath = $0 }))
+            if let example = obsidian.examplePath {
+                LabeledContent("Next note", value: example)
+                    .font(.footnote)
             }
         } header: {
-            Text("Obsidian")
+            Text("New notes")
         } footer: {
-            if obsidian.vaultName == nil {
-                Text("Pick your vault’s folder, for example iCloud Drive › Obsidian › My Vault. Each new note is saved there as its own Markdown file, without opening Obsidian.")
-            } else {
-                Text("Each new note becomes its own file. Edits in Teika update it until the file is changed in Obsidian.")
-            }
-        }
-
-        if obsidian.vaultName != nil {
-            Section {
-                overrideField(
-                    "Folder", placeholder: obsidian.vaultSettings.map {
-                        $0.folder.trimmed.isEmpty || $0.folder == "/" ? "Vault root" : $0.folder
-                    } ?? "Vault root",
-                    text: Binding(get: { obsidian.overrides.folder },
-                                  set: { obsidian.overrides.folder = $0 }))
-                overrideField(
-                    "File name", placeholder: obsidian.vaultSettings?.filenameFormat
-                        ?? VaultNoteSettings.defaultFilenameFormat,
-                    text: Binding(get: { obsidian.overrides.filenameFormat },
-                                  set: { obsidian.overrides.filenameFormat = $0 }))
-                overrideField(
-                    "Template", placeholder: obsidian.vaultSettings.map {
-                        $0.templatePath.trimmed.isEmpty ? "None" : $0.templatePath
-                    } ?? "None",
-                    text: Binding(get: { obsidian.overrides.templatePath },
-                                  set: { obsidian.overrides.templatePath = $0 }))
-                if let example = obsidian.examplePath {
-                    LabeledContent("Next note", value: example)
-                        .font(.footnote)
-                }
-            } header: {
-                Text("New notes")
-            } footer: {
-                Text("Empty fields use your vault’s Unique note creator settings. File names use Obsidian’s date format (YYYY-MM-DD HHmm); a folder can include {{date:YYYY}}. In the template, {{date}}, {{time}} and {{title}} work as in Obsidian, and {{text}} marks where the transcript goes. Without it, the transcript follows the template.")
-            }
+            Text("Empty fields use your vault’s Unique note creator settings. File names use Obsidian’s date format (YYYY-MM-DD HHmm); a folder can include {{date:YYYY}}. In the template, {{date}}, {{time}} and {{title}} work as in Obsidian, and {{text}} marks where the transcript goes. Without it, the transcript follows the template.")
         }
     }
 

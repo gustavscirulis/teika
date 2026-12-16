@@ -5,8 +5,6 @@ import SwiftData
 /// Writes each new note into an Obsidian vault as its own Markdown file, named and
 /// filled the way the vault's Unique note creator would, and keeps that file in step
 /// with later edits in Teika until it is changed in Obsidian.
-///
-/// Independent of the task exporter: a note can go to Things and to the vault.
 @MainActor
 @Observable
 final class ObsidianExporter {
@@ -17,11 +15,7 @@ final class ObsidianExporter {
     static let filenameKey = "obsidianFilenameOverride"
     static let templateKey = "obsidianTemplateOverride"
 
-    static func isActive(in defaults: UserDefaults) -> Bool {
-        defaults.bool(forKey: enabledKey) && defaults.data(forKey: bookmarkKey) != nil
-    }
-
-    private(set) var isEnabled: Bool
+    var isEnabled: Bool { store.exportDestination == .obsidian && hasVault }
     private(set) var vaultName: String?
     /// The vault's own settings, before Teika's overrides. Nil until read.
     private(set) var vaultSettings: VaultNoteSettings?
@@ -42,11 +36,14 @@ final class ObsidianExporter {
         }
     }
 
-    var hasVault: Bool { store.defaults.data(forKey: Self.bookmarkKey) != nil }
+    var hasVault: Bool { bookmark != nil }
 
     private let store: NoteStore
     private let makeWriter: (@MainActor () -> VaultWriter?)?
     private let now: () -> Date
+    private var bookmark: Data? {
+        didSet { store.defaults.set(bookmark, forKey: Self.bookmarkKey) }
+    }
     private var dirty: [PersistentIdentifier] = []
     private var worker: Task<Void, Never>?
     private var debounces: [PersistentIdentifier: Task<Void, Never>] = [:]
@@ -62,7 +59,7 @@ final class ObsidianExporter {
         self.makeWriter = writer
         self.now = now
         let defaults = store.defaults
-        isEnabled = Self.isActive(in: defaults) || (writer != nil && defaults.bool(forKey: Self.enabledKey))
+        bookmark = defaults.data(forKey: Self.bookmarkKey)
         vaultName = defaults.string(forKey: Self.vaultNameKey)
         overrides = .init(
             filenameFormat: defaults.string(forKey: Self.filenameKey) ?? "",
@@ -82,11 +79,14 @@ final class ObsidianExporter {
         do {
             let bookmark = try url.bookmarkData(
                 options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-            store.defaults.set(bookmark, forKey: Self.bookmarkKey)
+            self.bookmark = bookmark
             store.defaults.set(url.lastPathComponent, forKey: Self.vaultNameKey)
             vaultName = url.lastPathComponent
+            vaultSettings = nil
+            effectiveSettings = nil
+            lastError = nil
             forgetPlannedFiles()
-            setEnabled(true)
+            syncAllPending()
             Task { await refreshSettings() }
         } catch {
             setupError = "Couldn’t keep access to that folder. Choose it again."
@@ -95,12 +95,13 @@ final class ObsidianExporter {
 
     func removeVault() {
         forgetPlannedFiles()
-        store.defaults.removeObject(forKey: Self.bookmarkKey)
+        bookmark = nil
         store.defaults.removeObject(forKey: Self.vaultNameKey)
         vaultName = nil
         vaultSettings = nil
         effectiveSettings = nil
-        setEnabled(false)
+        setupError = nil
+        lastError = nil
     }
 
     /// A file planned for the previous vault may never have been written; plan it again
@@ -119,15 +120,12 @@ final class ObsidianExporter {
         try? context.save()
     }
 
-    func setEnabled(_ enabled: Bool) {
-        store.defaults.set(enabled, forKey: Self.enabledKey)
-        isEnabled = enabled && (hasVault || makeWriter != nil)
-    }
-
     /// Reads the vault's Unique note and Templates settings, for display.
     func refreshSettings() async {
         guard let writer = writer() else { return }
+        let currentBookmark = bookmark
         let result = await Task.detached { Result { try writer.settings(overrides: .init()) } }.value
+        guard currentBookmark == bookmark else { return }
         switch result {
         case .success(let settings):
             vaultSettings = settings
@@ -159,7 +157,7 @@ final class ObsidianExporter {
 
     private func writer() -> VaultWriter? {
         if let makeWriter { return makeWriter() }
-        guard let bookmark = store.defaults.data(forKey: Self.bookmarkKey) else { return nil }
+        guard let bookmark else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale) else {
             setupError = "Teika lost access to the vault. Choose the folder again."
@@ -169,7 +167,7 @@ final class ObsidianExporter {
             defer { url.stopAccessingSecurityScopedResource() }
             if let fresh = try? url.bookmarkData(
                 options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
-                store.defaults.set(fresh, forKey: Self.bookmarkKey)
+                self.bookmark = fresh
             }
         }
         return VaultWriter(root: url)
@@ -263,7 +261,8 @@ final class ObsidianExporter {
             let planned = await Task.detached {
                 Result { try writer.plan(text: text, date: createdAt, overrides: overrides) }
             }.value
-            guard let note = context.model(for: id) as? Note, !note.isDeleted, note.modelContext != nil
+            guard isEnabled, let note = context.model(for: id) as? Note,
+                  !note.isDeleted, note.modelContext != nil
             else { return }
             guard case .success(let record) = planned else {
                 fail(note)
