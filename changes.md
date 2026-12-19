@@ -46,6 +46,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Internal
 
+- [pin-release-test-simulator] Allow a specific available simulator for native validation and run tests serially to limit memory use.
 - [ipad-recording-capture] Include the recording screen first in the iPad App Store screenshot set.
 
 - [veil-dialkit-defaults] Apply the tuned Veil cloud scale, density, dispersion, drift, falloff and glow defaults in the iPhone Debug Orb panel.

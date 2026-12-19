@@ -1,0 +1,49 @@
+{
+  "mode": "refresh",
+  "reviewed": true,
+  "reason": "Show the new Veil orb in recording and transcript views on iPhone and iPad, followed by Notes and Settings.",
+  "sets": [
+    {
+      "display": "APP_IPHONE_67",
+      "files": [
+        {
+          "path": "screenshots/iphone-recording.png",
+          "sha256": "ee939a215c73786a71e9eb4557b7bee2857b509a38ce599e9fb3f34d846aca0f"
+        },
+        {
+          "path": "screenshots/iphone-transcript.png",
+          "sha256": "182cbfe4b2ceff104772cd21311b4703b538ab6ba8ef1faf44926473e8cc0a8d"
+        },
+        {
+          "path": "screenshots/iphone-notes.png",
+          "sha256": "c1d72eba877fc26038661498f07f310fbc678c7f4f2bd16bd4eeb967e072b53e"
+        },
+        {
+          "path": "screenshots/iphone-settings.png",
+          "sha256": "746693689a854b1b13fdb08386aa4674e292169cfd746fc1856e664aa66500e8"
+        }
+      ]
+    },
+    {
+      "display": "APP_IPAD_PRO_3GEN_129",
+      "files": [
+        {
+          "path": "screenshots/ipad-recording.png",
+          "sha256": "99a1f146a9a631f7f43fb6601f65afe50e487ee8d6af2f6ded99d6fa69598faa"
+        },
+        {
+          "path": "screenshots/ipad-transcript.png",
+          "sha256": "b851ce3c52c6ffcce9cfb2e909476a69067f178035d0ad5661a13e5c1273dd89"
+        },
+        {
+          "path": "screenshots/ipad-notes.png",
+          "sha256": "e3bff3e726b0fe3913eb5d9ad547f4e9d22ac95287c90eb5f5ee65056b453594"
+        },
+        {
+          "path": "screenshots/ipad-settings.png",
+          "sha256": "b44c8edf4ab638c762f519ccf0438a537ac3c6df15acb6a79a30b3e48393263a"
+        }
+      ]
+    }
+  ]
+}

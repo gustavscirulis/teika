@@ -40,6 +40,13 @@ def destination(root, platform):
     prefix = f"com.apple.CoreSimulator.SimRuntime.{platform}-"
     runtimes = {name[len(prefix):]: values for name, values in devices["devices"].items() if name.startswith(prefix)}
 
+    requested = os.environ.get("TEIKA_VALIDATION_" + platform.upper() + "_UDID")
+    if requested:
+        for devices in runtimes.values():
+            if any(d.get("isAvailable") and d.get("udid") == requested for d in devices):
+                return requested
+        raise RuntimeError(f"Requested {platform} validation simulator is unavailable")
+
     def runtime_order(runtime):
         # Device-specific runtime variants can sort ahead of the normal OS runtime.
         version = tuple(map(int, runtime.split("-"))) if re.fullmatch(r"\d+(?:-\d+)*", runtime) else ()
@@ -87,6 +94,7 @@ def validate(root, state, fresh=False):
         for scheme, platform in (("Teika", "iOS"), ("TeikaWatch", "watchOS")):
             result = attempt / (scheme + ".xcresult")
             command = ["xcodebuild", "test", "-project", "Teika.xcodeproj", "-scheme", scheme,
+                       "-parallel-testing-enabled", "NO",
                        "-destination", "id=" + destination(root, platform), "-resultBundlePath", str(result),
                        "-derivedDataPath", str(root / "DerivedData"), "-disableAutomaticPackageResolution"]
             if scheme == "Teika":
