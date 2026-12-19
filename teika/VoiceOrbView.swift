@@ -70,6 +70,7 @@ struct VoiceOrbView: UIViewRepresentable {
         fileprivate var levelMeter: AudioLevelMeter
         let simulation = OrbSimulation()
 
+        private var fieldPipeline: MTLRenderPipelineState?
         private var commandQueue: MTLCommandQueue?
         private var pipelineState: MTLRenderPipelineState?
         private var glowPipelineState: MTLRenderPipelineState?
@@ -128,6 +129,10 @@ struct VoiceOrbView: UIViewRepresentable {
                       options: .storageModeShared)
             else { return false }
 
+            if let fieldVertex = library.makeFunction(name: "field_vertex") {
+                fieldPipeline = try? device.makeRenderPipelineState(
+                    descriptor: descriptor(fieldVertex, fragmentFn))
+            }
             commandQueue = queue
             pipelineState = state
             glowPipelineState = glowState
@@ -177,6 +182,7 @@ struct VoiceOrbView: UIViewRepresentable {
                 start: particleBuffer.contents().bindMemory(
                     to: OrbParticle.self, capacity: simulation.particleCount),
                 count: simulation.particleCount)
+            if fieldPipeline == nil { simulation.config.useVeil = false }
             let frame = simulation.step(
                 dt: dt, time: t, aspect: aspect, level: levelMeter.read(),
                 gravity: gravity, touches: touchTargets, into: gpu)
@@ -211,14 +217,33 @@ struct VoiceOrbView: UIViewRepresentable {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
 
-            encoder.setRenderPipelineState(pipelineState)
-            encoder.setVertexBuffer(particleBuffer, offset: 0, index: 0)
-            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: frame.drawCount)
+            if let fieldPipeline, cfg.useVeil {
+                encoder.setRenderPipelineState(fieldPipeline)
+                drawField(encoder, frame: frame, size: size, aspect: aspect)
+            }
+            if frame.drawCount > 0 {
+                encoder.setRenderPipelineState(pipelineState)
+                encoder.setVertexBuffer(particleBuffer, offset: 0, index: 0)
+                encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+                encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: frame.drawCount)
+            }
             encoder.endEncoding()
             commandBuffer.present(drawable)
             commandBuffer.commit()
+        }
+
+        private func drawField(_ encoder: MTLRenderCommandEncoder, frame: OrbFrame,
+                               size: CGSize, aspect: Float) {
+            let cfg = frame.config
+            let touches = simulation.fieldTouches
+            var field = simulation.veil.uniforms(cfg, aspect: aspect, pixels: Float(min(size.width, size.height)),
+                                                 tilt: frame.tilt, touches: touches.count)
+            encoder.setVertexBytes(&field, length: field.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            // Metal requires a bound buffer even when there are no active fingers.
+            var points = touches.isEmpty ? [SIMD4<Float>.zero] : touches
+            encoder.setVertexBytes(&points, length: points.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: simulation.veil.particleCount(cfg))
         }
     }
 }

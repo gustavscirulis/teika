@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "version": "1.1.5",
+  "build": 11,
+  "status": "submitted",
+  "date": "2026-12-19",
+  "locale": "en-US",
+  "previous_version_id": "e66ba04d-73e0-40a8-a8ea-ef44154fbeb7",
+  "changes": [
+    {
+      "id": "veil-recording-orb",
+      "group": "Changed",
+      "text": "The new particle orb on iPhone and iPad moves gently at rest and ripples with your voice while recording."
+    },
+    {
+      "id": "pin-release-test-simulator",
+      "group": "Internal",
+      "text": "Allow a specific available simulator for native validation and run tests serially to limit memory use."
+    },
+    {
+      "id": "ipad-recording-capture",
+      "group": "Internal",
+      "text": "Include the recording screen first in the iPad App Store screenshot set."
+    },
+    {
+      "id": "veil-dialkit-defaults",
+      "group": "Internal",
+      "text": "Apply the tuned Veil cloud scale, density, dispersion, drift, falloff and glow defaults in the iPhone Debug Orb panel."
+    },
+    {
+      "id": "veil-recording-dynamics",
+      "group": "Internal",
+      "text": "Give Veil separate idle and recording speeds, smoother phrase movement and faster syllable response in the iPhone Debug build."
+    },
+    {
+      "id": "procedural-orb-fields",
+      "group": "Internal",
+      "text": "Replace the first Debug orb studies with three denser, audio-responsive Metal particle fields and adjustable filament glow."
+    },
+    {
+      "id": "local-debug-build-inputs",
+      "group": "Internal",
+      "text": "Build from a local copy of synced Debug inputs, keep build logs, and defer the iPhone connection to installation."
+    },
+    {
+      "id": "run-picker-wireless-refresh",
+      "group": "Internal",
+      "text": "Keep the run picker within terminal bounds and add a longer wireless device scan on refresh."
+    },
+    {
+      "id": "detect-debug-signing-team",
+      "group": "Internal",
+      "text": "Automatically select a single local Apple Development team for physical-device Debug builds, preserving explicit overrides."
+    },
+    {
+      "id": "direct-run-destination-discovery",
+      "group": "Internal",
+      "text": "List simulators and physical devices independently with timeouts, skipping duplicate simulator records that would incorrectly require signing."
+    },
+    {
+      "id": "orb-motion-studies",
+      "group": "Internal",
+      "text": "Compare three monochrome iPhone orb designs and preview voice response in Debug DialKit."
+    }
+  ],
+  "notes_reviewed": true,
+  "metadata_reviewed": true,
+  "build_id": "24c8d00b-dd0b-431b-970d-4cd2108fed63",
+  "version_id": "0bd4caaa-02cd-4056-9b43-d0580713f31f",
+  "submission_id": "57b85f06-0c93-4360-8200-677615dec07a"
+}

@@ -13,15 +13,6 @@ DERIVED_DATA="$PWD/DerivedData"
 STATE_FILE="$PWD/.run-last-destination"
 TARGET_STATE_FILE="$PWD/.run-last-target"
 
-# One picker, both platforms. The Teika scheme embeds the watch app but installs
-# only the phone app, so running on a watch needs the other scheme — which scheme
-# to build is decided by the destination you pick rather than by a flag.
-#   scheme | bundle id | simulator product dir | device product dir
-TARGETS=(
-  "Teika|com.gustavscirulis.teika|iphonesimulator|iphoneos"
-  "TeikaWatch|com.gustavscirulis.teika.watchkitapp|watchsimulator|watchos"
-)
-
 if [[ -t 1 ]]; then
   BOLD=$'\033[1m'; DIM=$'\033[2m'; RESET=$'\033[0m'
   GREEN=$'\033[32m'; CYAN=$'\033[36m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; BLUE=$'\033[34m'
@@ -83,7 +74,7 @@ ${BOLD}Environment${RESET}
   SITE_PORT            dev server port (default 3000)
   SITE_PREVIEW_PORT    preview server port (default 4321)
   TEIKA_DEVELOPMENT_TEAM
-                       Apple Developer Team ID for device and App Store signing
+                       Override the detected device team. Required for App Store signing.
 
 The last target and the last iOS destination are remembered and preselected.
 
@@ -100,28 +91,45 @@ menu_reset() { MENU_BADGES=(); MENU_NAMES=(); MENU_TAGS=(); MENU_PICK=""; }
 menu_add()   { MENU_BADGES+=("$1"); MENU_NAMES+=("$2"); MENU_TAGS+=("${3:-}"); }
 
 draw_menu() {
-  local cur="$1" first="$2" i
-  [[ "$first" == "1" ]] || printf '\033[%dA' "${#MENU_NAMES[@]}"
-  for i in "${!MENU_NAMES[@]}"; do
+  local cur="$1" i
+  local visible=$((rows - 4))
+  ((visible > 0)) || visible=1
+  ((visible <= count)) || visible=$count
+  ((cur >= top)) || top=$cur
+  ((cur < top + visible)) || top=$((cur - visible + 1))
+  ((top + visible <= count)) || top=$((count - visible))
+  # Each option must occupy exactly one terminal row, including long names
+  # and wide emoji. Disable autowrap only while painting the menu.
+  if ((painted)); then printf '\033[%dA\r\033[J' "$painted"; fi
+  printf '\033[?7l'
+  for ((i=top; i<top+visible; i++)); do
     printf '\r\033[K'
     if [[ "$i" == "$cur" ]]; then
-      printf "  ${GREEN}${BOLD}▸${RESET} %b  ${GREEN}${BOLD}%b${RESET}%b\n" \
+      printf "  ${GREEN}${BOLD}▸${RESET} %s  ${GREEN}${BOLD}%s${RESET}%s\r\n" \
         "${MENU_BADGES[$i]}" "${MENU_NAMES[$i]}" "${MENU_TAGS[$i]}"
     else
-      printf "    %b  %b%b\n" "${MENU_BADGES[$i]}" "${MENU_NAMES[$i]}" "${MENU_TAGS[$i]}"
+      printf "    %s  %s%s\r\n" "${MENU_BADGES[$i]}" "${MENU_NAMES[$i]}" "${MENU_TAGS[$i]}"
     fi
   done
+  printf '\033[?7h'
+  painted=$visible
 }
 
 menu_select() {
   local cur="${1:-0}" count="${#MENU_NAMES[@]}" key rest
-  printf "${DIM}Use ↑/↓ to move, Enter to select${RESET}\n\n"
+  local top=0 painted=0 refresh="${2:-}"
+  local rows cols
+  read -r rows cols < <(stty size 2>/dev/null) || rows=24
+  MENU_TTY="$(stty -g)"
+  trap 'stty "$MENU_TTY"; printf "\033[?7h\033[?25h"' EXIT
+  stty -echo -icanon min 1 time 0
+  printf "${DIM}↑/↓ move · Enter select${refresh:+ · r refresh} · q quit${RESET}\n\n"
   printf '\033[?25l'
-  draw_menu "$cur" 1
+  draw_menu "$cur"
   while true; do
-    IFS= read -rsn1 key
+    IFS= read -rn1 key
     if [[ "$key" == $'\033' ]]; then
-      IFS= read -rsn2 -t 1 rest || true
+      IFS= read -rn2 -t 1 rest || true
       key+="$rest"
     fi
     case "$key" in
@@ -132,11 +140,15 @@ menu_select() {
         if ((cur < count - 1)); then cur=$((cur + 1)); else cur=0; fi
         ;;
       "" | $'\n' | $'\r') break ;;
+      r) if [[ -n "$refresh" ]]; then cur=refresh; break; fi ;;
       q) printf '\033[?25h'; die "Cancelled." ;;
     esac
-    draw_menu "$cur" 0
+    draw_menu "$cur"
   done
+  if [[ "$cur" == refresh ]]; then printf '\033[%dA\r\033[J' "$painted"; fi
   printf '\033[?25h'
+  stty "$MENU_TTY"
+  trap - EXIT
   MENU_PICK="$cur"
 }
 
@@ -236,110 +248,92 @@ generate_project() {
   ok "Project generated"
 }
 
-# xcodebuild resolves the entire Swift package graph before it will name a
-# scheme's destinations, and left to itself that means a network fetch of every
-# remote package on every launch: two and a half minutes when GitHub is healthy,
-# an open-ended stall when it is not — all of it hidden behind "Discovering
-# destinations", because the old call sent stderr to /dev/null. The picker only
-# needs the list of simulators, so pin resolution to Package.resolved and the
-# clone cache and leave the network to the build.
-PINNED_PACKAGES=(
-  -disableAutomaticPackageResolution
-  -onlyUsePackageVersionsFromResolvedFile
-  -skipPackageUpdates
-)
-DEST_TIMEOUT=120
-
-list_destinations() { # $1 = scheme, $2 = file to fill with -showdestinations output
-  local scheme="$1" out="$2" err pid watchdog rc=0
-  err="$(mktemp)"
-
-  xcodebuild -project Teika.xcodeproj -scheme "$scheme" -showdestinations \
-    -derivedDataPath "$DERIVED_DATA" "${PINNED_PACKAGES[@]}" \
-    >"$out" 2>"$err" </dev/null &
-  pid=$!
-  # Off the network this is a couple of seconds, so a long wait means something
-  # is wedged — usually CoreSimulator. Say so rather than sit on the spinner.
-  ( sleep "$DEST_TIMEOUT"; kill -TERM "$pid" 2>/dev/null ) &
-  watchdog=$!
-  # 2>/dev/null: when the watchdog fires, bash would otherwise announce the kill
-  # ("Terminated: 15") on top of the message we are about to print.
-  wait "$pid" 2>/dev/null || rc=$?
-  kill "$watchdog" 2>/dev/null || true
-  wait "$watchdog" 2>/dev/null || true
-
-  if [[ "$rc" == 143 ]]; then
-    rm -f "$err"
-    die "Listing destinations for $scheme gave up after ${DEST_TIMEOUT}s. Check 'xcrun simctl list devices'."
-  fi
-
-  if [[ "$rc" == 0 ]] && grep -q "{ platform:" "$out"; then
-    rm -f "$err"
-    return 0
-  fi
-
-  # First run on a fresh checkout, or a package version just moved: there is no
-  # Package.resolved to pin to. Resolve for real, but visibly — this is the path
-  # that takes minutes, and it should look like it is doing something.
-  printf "${YELLOW}⚠${RESET} The package cache was not enough for %s. Resolving from the network:\n" "$scheme"
-  sed -E 's/^/  /' "$err" >&2
-  rm -f "$err"
-  if ! xcodebuild -project Teika.xcodeproj -scheme "$scheme" -showdestinations \
-       -derivedDataPath "$DERIVED_DATA" </dev/null 2>&1 | tee "$out"; then
-    die "xcodebuild could not list destinations for $scheme."
-  fi
+# Xcode reads even non-buildable file references while opening the project.
+# A read of an iCloud placeholder can block indefinitely before Xcode logs.
+ensure_local_inputs() {
+  [[ "$OSTYPE" == darwin* ]] || return 0
+  local path pending remaining
+  local -a inputs
+  inputs=()
+  for path in project.yml Teika.xcodeproj teika Shared TeikaWatch TeikaWidget TeikaWatchWidget \
+              TeikaTests TeikaWatchTests TeikaUITests scripts; do
+    if [[ -e "$path" ]]; then inputs+=("$path"); fi
+  done
+  [[ ${#inputs[@]} -gt 0 ]] || return 0
+  pending="$(find "${inputs[@]}" -type f -flags +dataless -print)"
+  [[ -n "$pending" ]] || return 0
+  step "Downloading offloaded project files from iCloud"
+  printf 'Waiting for %s and other project files.\n' "${pending%%$'\n'*}"
+  # Only request the build inputs, never the entire repo or DerivedData.
+  python3 -B -c '
+import subprocess, sys
+try:
+    subprocess.run(["brctl", "download", *sys.argv[1].splitlines()], timeout=5, check=False)
+except (OSError, subprocess.TimeoutExpired):
+    pass
+' "$pending"
+  for ((remaining=30; remaining>0; remaining--)); do
+    pending="$(find "${inputs[@]}" -type f -flags +dataless -print)"
+    if [[ -z "$pending" ]]; then
+      ok "Project files downloaded"
+      return 0
+    fi
+    if ((remaining % 10 == 0)); then
+      printf 'Still waiting for %s (%ds left)\n' "${pending%%$'\n'*}" "$remaining"
+    fi
+    sleep 1
+  done
+  die "iCloud still has offloaded files, including ${pending%%$'\n'*}. In Finder, choose Keep Downloaded for the affected source folders in $PWD, then retry."
 }
 
 run_app() {
   local query="${1:-}"
 
+  ensure_local_inputs
   generate_project
 
-  step "Discovering destinations"
   local -a NAMES IDS TYPES PLATFORMS SCHEMES BUNDLES PRODUCT_DIRS
-  NAMES=(); IDS=(); TYPES=(); PLATFORMS=(); SCHEMES=(); BUNDLES=(); PRODUCT_DIRS=()
-  local entry scheme bundle sim_dir device_dir file line plat type platform id name os
-  # One scheme at a time: run concurrently they fight over the same package
-  # clone cache, and a lost race leaves it corrupt ("could not open
-  # objects/pack/tmp_pack_… for reading"), which then fails every later run.
-  for entry in "${TARGETS[@]}"; do
-    IFS='|' read -r scheme bundle sim_dir device_dir <<<"$entry"
-    file="$(mktemp)"
-    list_destinations "$scheme" "$file"
-    while IFS= read -r line; do
-      [[ "$line" == *"{ platform:"* ]] || continue
-      [[ "$line" == *placeholder* ]] && continue
-      # Xcode also lists incompatible/ineligible destinations. Including them
-      # duplicates the phone under the Watch scheme, which wins the last-used
-      # lookup and attempts to launch a watch app on the phone.
-      [[ "$line" == *", error:"* ]] && continue
-      plat="$(sed -E 's/.*platform:([^,}]*).*/\1/' <<<"$line" | sed -E 's/[[:space:]]+$//')"
-      case "$scheme:$plat" in
-        Teika:iOS|Teika:"iOS Simulator"|TeikaWatch:watchOS|TeikaWatch:"watchOS Simulator") ;;
-        *) continue ;;
-      esac
-      case "$plat" in
-        *Simulator*) type="sim" ;;
-        *) type="device" ;;
-      esac
-      case "$plat" in
-        watchOS*) platform="watchOS" ;;
-        *) platform="iOS" ;;
-      esac
-      id="$(sed -E 's/.*[,{ ]id:([^,}]*).*/\1/' <<<"$line" | sed -E 's/[[:space:]]+$//')"
-      name="$(sed -E 's/.*name:([^,}]*).*/\1/' <<<"$line" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
-      os="$(grep -oE 'OS:[^,}]*' <<<"$line" | sed -E 's/OS://;s/[[:space:]]//g' || true)"
-      [[ -n "$os" ]] && name="$name ${DIM}($os)${RESET}"
-      NAMES+=("$name")
-      IDS+=("$id")
-      TYPES+=("$type")
-      PLATFORMS+=("$platform")
-      SCHEMES+=("$scheme")
-      BUNDLES+=("$bundle")
-      [[ "$type" == "sim" ]] && PRODUCT_DIRS+=("Debug-$sim_dir") || PRODUCT_DIRS+=("Debug-$device_dir")
-    done <"$file"
-    rm -f "$file"
+  local pick=""
+  while true; do
+    select_destination "$query" "$pick"
+    [[ "$pick" == refresh ]] || break
   done
+  build_and_launch "$pick"
+}
+
+select_destination() {
+  local query="$1"
+  local scan=""
+  if [[ "$2" == refresh ]]; then
+    step "Scanning again, including Wi-Fi devices"
+    scan=--refresh
+  else
+    step "Discovering destinations"
+  fi
+  NAMES=(); IDS=(); TYPES=(); PLATFORMS=(); SCHEMES=(); BUNDLES=(); PRODUCT_DIRS=()
+  local destinations platform type id os name scheme bundle sdk
+  destinations="$(python3 -B scripts/destinations.py $scan)" || die "Destination discovery failed."
+  while IFS=$'\t' read -r platform type id os name; do
+    case "$platform" in
+      iOS) scheme=Teika; bundle=com.gustavscirulis.teika ;;
+      watchOS) scheme=TeikaWatch; bundle=com.gustavscirulis.teika.watchkitapp ;;
+      *) continue ;;
+    esac
+    case "$platform:$type" in
+      iOS:sim) sdk=iphonesimulator ;;
+      iOS:device) sdk=iphoneos ;;
+      watchOS:sim) sdk=watchsimulator ;;
+      watchOS:device) sdk=watchos ;;
+      *) continue ;;
+    esac
+    NAMES+=("$name ${DIM}($os)${RESET}")
+    IDS+=("$id")
+    TYPES+=("$type")
+    PLATFORMS+=("$platform")
+    SCHEMES+=("$scheme")
+    BUNDLES+=("$bundle")
+    PRODUCT_DIRS+=("Debug-$sdk")
+  done <<<"$destinations"
 
   [[ ${#IDS[@]} -gt 0 ]] || die "No simulators or devices found."
   ok "Found ${#IDS[@]} destination(s)"
@@ -350,7 +344,7 @@ run_app() {
     [[ "${IDS[$i]}" == "$last_id" ]] && default_idx="$i"
   done
 
-  local pick=""
+  pick=""
   if [[ -n "$query" ]]; then
     for i in "${!IDS[@]}"; do
       if [[ "${IDS[$i]}" == "$query" ]] || [[ "${NAMES[$i]}" == *"$query"* ]]; then
@@ -367,13 +361,24 @@ run_app() {
       menu_add "$badge" "${NAMES[$i]}" "$tag"
     done
     echo
-    menu_select "${default_idx:-0}"
+    if [[ " ${TYPES[*]} " != *" device "* ]]; then
+      printf '%s\n' "No physical devices detected by Xcode."
+    fi
+    menu_select "${default_idx:-0}" refresh
     pick="$MENU_PICK"
   else
     pick="${default_idx:-0}"
   fi
+}
 
+build_and_launch() {
+  local pick="$1"
+  # Keep package checkouts and build products outside synced Documents folders.
+  local cache_key
+  cache_key="$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"
+  local DERIVED_DATA="$HOME/Library/Caches/Teika/Debug-$cache_key"
   local DEST_ID="${IDS[$pick]}" DEST_TYPE="${TYPES[$pick]}"
+  local destination="id=$DEST_ID"
   local SCHEME="${SCHEMES[$pick]}" BUNDLE_ID="${BUNDLES[$pick]}" PRODUCT_DIR="${PRODUCT_DIRS[$pick]}"
   printf "%s" "$DEST_ID" >"$STATE_FILE"
 
@@ -387,22 +392,45 @@ run_app() {
   local -a SIGNING_ARGS
   SIGNING_ARGS=()
   if [[ "$DEST_TYPE" == "device" ]]; then
-    [[ -n "${TEIKA_DEVELOPMENT_TEAM:-}" ]] ||
-      die "Set TEIKA_DEVELOPMENT_TEAM to your Apple Developer Team ID for a physical-device build."
-    SIGNING_ARGS=("DEVELOPMENT_TEAM=$TEIKA_DEVELOPMENT_TEAM" -allowProvisioningUpdates)
+    local team="${TEIKA_DEVELOPMENT_TEAM:-}"
+    if [[ -z "$team" ]]; then
+      team="$(python3 -B scripts/development_team.py)"
+    fi
+    [[ -n "$team" ]] ||
+      die "Set TEIKA_DEVELOPMENT_TEAM for a physical-device build. Could not identify a single Apple Development team."
+    SIGNING_ARGS=("DEVELOPMENT_TEAM=$team" -allowProvisioningUpdates)
+    # Wi-Fi devices can be reachable by CoreDevice while Xcode is still
+    # preparing its debugging connection. Only installation needs the phone.
+    if [[ "$SCHEME" == Teika ]]; then destination="generic/platform=iOS"; fi
   fi
 
+  local project="$PWD/Teika.xcodeproj"
+  mkdir -p "$DERIVED_DATA"
+  # A synced Documents folder can offload sources again during compilation.
+  # Mirror just the generated project and its source trees into a private
+  # per-checkout cache. Never use a previous snapshot if the copy fails.
+  if [[ "$PWD" == "$HOME/Documents/"* || "$PWD" == "$HOME/Desktop/"* ]]; then
+    step "Copying current build inputs to the local cache"
+    ensure_local_inputs
+    local snapshot="$DERIVED_DATA/DebugSources"
+    mkdir -p "$snapshot"
+    rsync -rltc --delete Teika.xcodeproj teika Shared TeikaWatch TeikaWidget TeikaWatchWidget \
+      TeikaTests TeikaWatchTests TeikaUITests "$snapshot/"
+    project="$snapshot/Teika.xcodeproj"
+  fi
   step "Building $SCHEME for ${NAMES[$pick]}"
+  local log="$DERIVED_DATA/$SCHEME-build.log"
+  printf 'Full Xcode log: %s\n' "$log"
   # Bash 3.2 treats an empty array as unset under nounset (simulator builds).
   xcodebuild \
-    -project Teika.xcodeproj \
+    -project "$project" \
     -scheme "$SCHEME" \
     -configuration Debug \
-    -destination "id=$DEST_ID" \
+    -destination "$destination" \
     -derivedDataPath "$DERIVED_DATA" \
     ${SIGNING_ARGS[@]+"${SIGNING_ARGS[@]}"} \
-    build \
-    | "${FORMAT[@]}"
+    build 2>&1 \
+    | tee "$log" | "${FORMAT[@]}"
   ok "Build succeeded"
 
   local APP
@@ -417,8 +445,8 @@ run_app() {
     xcrun simctl launch "$DEST_ID" "$BUNDLE_ID" >/dev/null
   else
     step "Installing & launching on device"
-    xcrun devicectl device install app --device "$DEST_ID" "$APP"
-    xcrun devicectl device process launch --device "$DEST_ID" "$BUNDLE_ID"
+    xcrun devicectl device install app --timeout 90 --device "$DEST_ID" "$APP"
+    xcrun devicectl device process launch --timeout 30 --device "$DEST_ID" "$BUNDLE_ID"
   fi
 
   printf "\n${GREEN}${BOLD}🚀 Launched Teika${RESET}\n\n"

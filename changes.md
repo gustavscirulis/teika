@@ -21,6 +21,8 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Changed
 
+- [veil-recording-orb] The new particle orb on iPhone and iPad moves gently at rest and ripples with your voice while recording.
+
 - [obsidian-destination-picker] Choose Obsidian from the same Add notes to picker as Apple Reminders and Things, with vault setup shown when Obsidian is selected.
 - [concise-note-task-site-copy] Shorten the homepage's combined saved-note and task-export description.
 - [current-release-site-copy] Describe submitted features in the present tense and combine clipboard, saved-note editing, and optional task exports into one homepage step; make this the default release copy policy.
@@ -43,6 +45,19 @@ against `f420a77..d5344f9` (PR #9).
 - [task-description-content] Avoid repeating a complete task title in its description while preserving extra lines, truncated titles, and a marked excerpt for transcripts beyond Things' limit.
 
 ## Internal
+
+- [pin-release-test-simulator] Allow a specific available simulator for native validation and run tests serially to limit memory use.
+- [ipad-recording-capture] Include the recording screen first in the iPad App Store screenshot set.
+
+- [veil-dialkit-defaults] Apply the tuned Veil cloud scale, density, dispersion, drift, falloff and glow defaults in the iPhone Debug Orb panel.
+- [veil-recording-dynamics] Give Veil separate idle and recording speeds, smoother phrase movement and faster syllable response in the iPhone Debug build.
+
+- [procedural-orb-fields] Replace the first Debug orb studies with three denser, audio-responsive Metal particle fields and adjustable filament glow.
+- [local-debug-build-inputs] Build from a local copy of synced Debug inputs, keep build logs, and defer the iPhone connection to installation.
+- [run-picker-wireless-refresh] Keep the run picker within terminal bounds and add a longer wireless device scan on refresh.
+- [detect-debug-signing-team] Automatically select a single local Apple Development team for physical-device Debug builds, preserving explicit overrides.
+- [direct-run-destination-discovery] List simulators and physical devices independently with timeouts, skipping duplicate simulator records that would incorrectly require signing.
+- [orb-motion-studies] Compare three monochrome iPhone orb designs and preview voice response in Debug DialKit.
 
 - [stabilize-destination-ui-tests] Wait for Notes navigation to settle before opening Settings and run the connected vault test with isolated fixture data.
 - [noninteractive-destination-test-input] Isolate destination tests from Terminal input so the remembered-device test can run unattended.

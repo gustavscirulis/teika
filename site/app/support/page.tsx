@@ -28,6 +28,7 @@ export default function Support() {
         <h2>Where is the record button?</h2>
         <p>
           Look for the circle near the bottom of the screen. It turns red while recording.
+          On iPhone and iPad, the white orb above it ripples as you speak.
         </p>
 
         <h2>Why does the first screen only offer a download?</h2>

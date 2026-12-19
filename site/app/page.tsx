@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     lead: 'Talk until you are done',
-    body: 'One tap starts a recording. It keeps listening until you tap stop, even when you pause to think.',
+    body: 'Tap to record. On iPhone and iPad, the orb ripples with your voice. Pause to think whenever you like. Teika keeps listening until you tap stop.',
   },
   {
     lead: 'Keep it where you work',

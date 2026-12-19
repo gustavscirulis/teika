@@ -75,6 +75,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("regression", (directory / "en-US.txt").read_text())
         self.assertNotIn("regression", json.dumps(ledger.public_data(self.root)))
 
+    @patch.dict(native_validation.os.environ, TEIKA_VALIDATION_IOS_UDID="", TEIKA_VALIDATION_WATCHOS_UDID="")
     def test_native_validation_prefers_standard_simulator_runtimes(self):
         prefix = "com.apple.CoreSimulator.SimRuntime."
         devices = {"devices": {
@@ -86,6 +87,16 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(native_validation.subprocess, "check_output", return_value=json.dumps(devices)):
             self.assertEqual(native_validation.destination(self.root, "iOS"), "newer")
             self.assertEqual(native_validation.destination(self.root, "watchOS"), "watch")
+
+    def test_validation_pin_requires_available_device_on_requested_platform(self):
+        devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"name": "A", "udid": "a", "isAvailable": True},
+            {"name": "B", "udid": "b", "isAvailable": True}]}}
+        with patch.object(native_validation.subprocess, "check_output", return_value=json.dumps(devices)), patch.dict(
+                native_validation.os.environ, TEIKA_VALIDATION_IOS_UDID="b", TEIKA_VALIDATION_WATCHOS_UDID="b"):
+            self.assertEqual(native_validation.destination(self.root, "iOS"), "b")
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                native_validation.destination(self.root, "watchOS")
 
     def test_prepare_dry_run_writes_nothing(self):
         before = {str(p): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}

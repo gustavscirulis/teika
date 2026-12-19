@@ -1,9 +1,28 @@
-#if os(iOS)
+#if DEBUG && os(iOS)
 import DialKit
 #endif
 import simd
 
 struct OrbConfig: Codable, Equatable {
+    #if os(iOS)
+    var useVeil = true
+    var idleSpeed = 0.14
+    var recordingSpeed = 0.9
+    var speechBoost = 1.65
+    var sensitivity = 1.35
+    var speechAttack = 0.045
+    var speechDecay = 0.18
+    var accentGain = 1.0
+    var filamentGlow = 0.9
+    #if DEBUG
+    var previewRecording = false
+    var previewVolume = 0.65
+    #endif
+    var spread = 2.05
+    var idleWave = 0.025
+    var recordingWave = 0.19
+    #endif
+
     var density = 0.7
     var coreTightness = 2.6
     var cloudScale = 1.5
@@ -136,47 +155,44 @@ struct OrbConfig: Codable, Equatable {
     }
 
     #if os(iOS)
+    static let veil = OrbConfig(
+        density: 0.6, cloudScale: 1.76, falloff: 1.8, driftAmount: 6)
+
+    #endif
+
+    #if DEBUG && os(iOS)
     static let dialControls: [DialControl<OrbConfig>] = [
+        .toggle("previewRecording", keyPath: \.previewRecording, label: "Preview recording"),
+        .slider("previewVolume", keyPath: \.previewVolume, range: 0...1, step: 0.05),
+        .group("idle", children: [
+            .slider("idleSpeed", keyPath: \.idleSpeed, label: "Speed", range: 0...0.8, step: 0.01),
+            .slider("idleWave", keyPath: \.idleWave, label: "Ripples", range: 0...0.2, step: 0.005),
+        ]),
+        .group("recording", children: [
+            .slider("recordingSpeed", keyPath: \.recordingSpeed, label: "Base speed", range: 0...2, step: 0.05),
+            .slider("sensitivity", keyPath: \.sensitivity, range: 0.25...3, step: 0.05),
+            .slider("speechBoost", keyPath: \.speechBoost, label: "Speed boost", range: 0...4, step: 0.05),
+            .slider("recordingWave", keyPath: \.recordingWave, label: "Ripples", range: 0...0.4, step: 0.01),
+            .slider("accentGain", keyPath: \.accentGain, label: "Syllable accents", range: 0...2, step: 0.05),
+            .slider("speechAttack", keyPath: \.speechAttack, label: "Attack", range: 0.01...0.2, step: 0.005, unit: "s"),
+            .slider("speechDecay", keyPath: \.speechDecay, label: "Decay", range: 0.05...0.8, step: 0.01, unit: "s"),
+            .slider("breathGain", keyPath: \.breathGain, label: "Expansion", range: 0...1, step: 0.01),
+            .slider("brightnessGain", keyPath: \.brightnessGain, range: 0...1, step: 0.05),
+            .slider("voiceDensity", keyPath: \.voiceDensity, range: 0...1, step: 0.02),
+            .slider("sizeExpand", keyPath: \.sizeExpand, range: 0...2, step: 0.1),
+        ]),
         .group("appearance", children: [
+            .slider("filamentGlow", keyPath: \.filamentGlow, range: 0...2, step: 0.05),
+            .slider("spread", keyPath: \.spread, range: 0...3, step: 0.05),
+            .slider("twinkleAmount", keyPath: \.twinkleAmount, range: 0...1, step: 0.05),
+            .slider("driftAmount", keyPath: \.driftAmount, range: 0...6, step: 0.05),
             .slider("density", keyPath: \.density, range: 0.1...1.0, step: 0.05),
-            .slider("coreTightness", keyPath: \.coreTightness, range: 0.5...3.0, step: 0.1),
             .slider("cloudScale", keyPath: \.cloudScale, range: 0.2...2.0, step: 0.01),
             .slider("sizeScale", keyPath: \.sizeScale, range: 0.3...2.5, step: 0.05),
-            .slider("bigFraction", keyPath: \.bigFraction, range: 0.0...0.5, step: 0.01),
             .slider("falloff", keyPath: \.falloff, range: 1.0...8.0, step: 0.1),
             .color("color", keyPath: \.color),
             .slider("bgDarkness", keyPath: \.bgDarkness, range: 0.0...0.2, step: 0.01),
             .slider("idleBrightness", keyPath: \.idleBrightness, range: 0.0...2.0, step: 0.05),
-        ]),
-        .group("glow", children: [
-            .slider("glowQuietIntensity", keyPath: \.glowQuietIntensity, range: 0.0...0.8, step: 0.01),
-            .slider("glowLoudIntensity", keyPath: \.glowLoudIntensity, range: 0.0...0.8, step: 0.01),
-            .slider("glowQuietRadius", keyPath: \.glowQuietRadius, range: 0.1...2.5, step: 0.05),
-            .slider("glowLoudRadius", keyPath: \.glowLoudRadius, range: 0.1...2.5, step: 0.05),
-            .slider("glowCurve", keyPath: \.glowCurve, range: 0.3...3.0, step: 0.05),
-            .slider("glowFalloff", keyPath: \.glowFalloff, range: 0.5...8.0, step: 0.1),
-            .slider("glowHaloMix", keyPath: \.glowHaloMix, range: 0.0...1.0, step: 0.05),
-            .slider("glowFade", keyPath: \.glowFade, range: 0.05...1.5, step: 0.05, unit: "s"),
-            .color("glowColor", keyPath: \.glowColor),
-        ]),
-        .group("idleMotion", children: [
-            .slider("driftAmount", keyPath: \.driftAmount, range: 0.0...6.0, step: 0.05),
-            .slider("driftSpeed", keyPath: \.driftSpeed, range: 0.0...2.5, step: 0.05),
-            .slider("swirlSpeed", keyPath: \.swirlSpeed, range: 0.0...3.0, step: 0.05),
-            .slider("twinkleAmount", keyPath: \.twinkleAmount, range: 0.0...1.0, step: 0.05),
-        ]),
-        .group("voiceReactivity", children: [
-            .slider("levelGain", keyPath: \.levelGain, range: 0.3...3.0, step: 0.05),
-            .slider("voiceDensity", keyPath: \.voiceDensity, range: 0.0...1.0, step: 0.02),
-            .slider("voiceSpeed", keyPath: \.voiceSpeed, range: 0.0...4.0, step: 0.05),
-            .slider("breathGain", keyPath: \.breathGain, range: 0.0...1.0, step: 0.01),
-            .slider("jitterGain", keyPath: \.jitterGain, range: 0.0...0.3, step: 0.005),
-            .slider("brightnessGain", keyPath: \.brightnessGain, range: 0.0...2.5, step: 0.05),
-            .slider("sizeExpand", keyPath: \.sizeExpand, range: 0.0...5.0, step: 0.1),
-        ]),
-        .group("response", children: [
-            .slider("attack", keyPath: \.attack, range: 0.01...0.3, step: 0.005, unit: "s"),
-            .slider("decay", keyPath: \.decay, range: 0.05...1.0, step: 0.01, unit: "s"),
         ]),
         .group("sensors", children: [
             .slider("tiltGain", keyPath: \.tiltGain, range: 0.0...0.3, step: 0.005),
