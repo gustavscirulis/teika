@@ -59,7 +59,7 @@ struct ContentView: View {
             NotificationCenter.default.post(name: .teikaDeleteModel, object: nil)
         })
     @StateObject private var orbDial = DialPanelState(
-        name: "Orb", initial: OrbConfig(), controls: OrbConfig.dialControls)
+        name: "Orb", initial: OrbConfig.veil, controls: OrbConfig.dialControls)
     @State private var screenshotAudioMonitor = DebugAudioLevelMonitor()
     #endif
 
@@ -67,9 +67,9 @@ struct ContentView: View {
     /// panel never reaches a release build.
     private var orbConfig: OrbConfig {
         #if DEBUG
-        orbDial.values
+        showsAppStoreScreenshots ? OrbConfig.veil : orbDial.values
         #else
-        OrbConfig()
+        OrbConfig.veil
         #endif
     }
 
@@ -775,6 +775,9 @@ struct ContentView: View {
     /// How far the orb has materialised, 0 = `OrbConfig.quiet`. Active capture and
     /// processing remain fully present regardless of the independent model state.
     private var orbPresence: Double {
+        #if DEBUG
+        if orbDial.values.previewRecording { return 1 }
+        #endif
         if showsAppStoreScreenshots { return 1 }
         if transcriber.activityState != .idle { return 1 }
         return switch transcriber.modelState {

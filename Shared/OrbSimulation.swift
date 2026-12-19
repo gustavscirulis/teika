@@ -65,6 +65,11 @@ final class OrbSimulation {
     /// assembling itself.
     var targetPresence: Float = 1
 
+    #if os(iOS)
+    private(set) var veil = VeilMotion()
+    private(set) var fieldTouches: [SIMD4<Float>] = []
+    #endif
+
     private var particles: [Particle] = []
     private var smoothedLevel: Float = 0
     private var glowPresence: Float = 0
@@ -151,12 +156,22 @@ final class OrbSimulation {
         smoothedPresence = presence
         let cfg = OrbConfig.blend(.quiet, config, Double(presence))
 
-        let rawTarget = isActive ? min(rawLevel * Float(cfg.levelGain), 1.5) : 0
+        var recording = isActive
+        var input = rawLevel
+        #if DEBUG && os(iOS)
+        // Simulate syllables only while idle. Live audio always takes precedence.
+        if cfg.previewRecording && !recording {
+            recording = true
+            let phrase = max(0, 0.65 + 0.45 * sin(time * 2.4))
+            input = Float(cfg.previewVolume) * phrase * (0.6 + 0.4 * sin(time * 13))
+        }
+        #endif
+        let rawTarget = recording ? min(input * Float(cfg.levelGain), 1.5) : 0
         let tau = rawTarget > smoothedLevel ? Float(cfg.attack) : Float(cfg.decay)
         smoothedLevel += (rawTarget - smoothedLevel) * (1 - exp(-dt / max(tau, 0.001)))
         let level = smoothedLevel
 
-        let glowTarget: Float = isActive ? 1 : 0
+        let glowTarget: Float = recording ? 1 : 0
         glowPresence += (glowTarget - glowPresence)
             * (1 - exp(-dt / max(Float(cfg.glowFade), 0.001)))
         if glowTarget == 0 && glowPresence < 0.002 { glowPresence = 0 }
@@ -230,6 +245,15 @@ final class OrbSimulation {
         let activeFraction = min(1, Float(cfg.density) + level * voiceDensity)
         let activeCount = activeFraction * Float(particleCount)
         let drawCount = max(1, min(min(particleCount, out.count), Int(activeCount + fadeBand)))
+
+        #if os(iOS)
+        if cfg.useVeil {
+            veil.step(dt: dt, recording: recording, input: input, config: cfg)
+            fieldTouches = activeTouches.map { SIMD4($0.0.x, $0.0.y, $0.1, 0) }
+            return OrbFrame(level: veil.voice, drawCount: 0, glowIntensity: 0, glowRadius: 0,
+                            tilt: SIMD2(tiltX, tiltY), config: cfg)
+        }
+        #endif
 
         for i in 0..<drawCount {
             let p = particles[i]
@@ -373,3 +397,47 @@ struct SplitMix64 {
         a + (b - a) * float01()
     }
 }
+
+#if os(iOS)
+struct VeilMotion {
+    private(set) var phase: Float = 0
+    private(set) var voice: Float = 0
+    private(set) var body: Float = 0
+    private(set) var live: Float = 0
+    private var transition: Float = 0
+
+    mutating func step(dt: Float, recording: Bool, input: Float, config: OrbConfig) {
+        func follow(_ current: Float, _ target: Float, _ seconds: Float) -> Float {
+            current + (target - current) * (1 - exp(-dt / max(seconds, 0.001)))
+        }
+        // Keep the dominant rotation continuous across starts, stops and dial edits.
+        transition = follow(transition, recording ? 1 : 0, recording ? 0.16 : 0.38)
+        live = transition * transition * (3 - 2 * transition)
+        let target = recording ? min(1, max(0, input * Float(config.sensitivity))) : 0
+        voice = follow(voice, target, Float(target > voice ? config.speechAttack : config.speechDecay))
+        // Let the whole veil follow phrases while the fine folds track individual syllables.
+        body = follow(body, voice, 0.23)
+        let speed = mix(Float(config.idleSpeed), Float(config.recordingSpeed), live)
+        phase += dt * (speed + body * Float(config.speechBoost))
+    }
+
+    func uniforms(_ cfg: OrbConfig, aspect: Float, pixels: Float, tilt: SIMD2<Float>,
+                  touches: Int) -> [SIMD4<Float>] {
+        let accent = min(1, max(0, voice - body) * 2.4) * Float(cfg.accentGain)
+        let radius = Float(cfg.cloudScale) * (0.44 + 0.023 * live + 0.09 * Float(cfg.breathGain) * body)
+        let wave = mix(Float(cfg.idleWave), Float(cfg.recordingWave) * (0.55 + voice), live)
+        let exposure = Float(cfg.idleBrightness) + voice * Float(cfg.brightnessGain)
+        return [
+            SIMD4(phase, live, voice, accent),
+            SIMD4(radius, wave, Float(cfg.spread), Float(cfg.sizeScale) * 1.87),
+            SIMD4(aspect, pixels, tilt.x, tilt.y),
+            SIMD4(exposure, Float(cfg.twinkleAmount), Float(cfg.sizeExpand), Float(cfg.filamentGlow)),
+            SIMD4(Float(touches), Float(cfg.touchRadius), Float(cfg.touchStrength), Float(cfg.driftAmount / 4.15)),
+        ]
+    }
+
+    func particleCount(_ cfg: OrbConfig) -> Int {
+        min(140000, Int(120000 * cfg.density + 52000 * cfg.voiceDensity * Double(body)))
+    }
+}
+#endif

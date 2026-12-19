@@ -113,8 +113,9 @@ You can also pass a destination directly:
 ./run.sh app "iPhone 17 Pro"
 ```
 
-Simulator builds need no signing configuration. For a physical device, provide
-your Apple Developer Team ID locally:
+Simulator builds need no signing configuration. For a physical device, the
+script uses your local Apple Development signing identities if they belong to
+one team. To choose a team explicitly, set your Apple Developer Team ID locally:
 
 ```sh
 TEIKA_DEVELOPMENT_TEAM=YOUR_TEAM_ID ./run.sh app "Your iPhone"

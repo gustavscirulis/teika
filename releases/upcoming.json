@@ -52,6 +52,12 @@
         "obsidian-destination-picker"
       ],
       "text": "Choose Obsidian, Apple Reminders, or Things from the same Add notes to menu in Notes Settings."
+    },
+    {
+      "changes": [
+        "veil-recording-orb"
+      ],
+      "text": "The new recording orb drifts gently when idle and ripples with your voice as you speak."
     }
   ]
 }

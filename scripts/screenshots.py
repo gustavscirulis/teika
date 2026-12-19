@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import time
@@ -14,7 +15,7 @@ SIZES = {
 }
 FAMILIES = {
     "iphone": ("iOS", ["iPhone 17 Pro Max", "iPhone 16 Pro Max"], "Teika", "APP_IPHONE_67", ["recording", "transcript", "notes", "settings"]),
-    "ipad": ("iOS", ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)", "iPad Pro (12.9-inch) (6th generation)"], "Teika", "APP_IPAD_PRO_3GEN_129", ["transcript", "notes", "settings"]),
+    "ipad": ("iOS", ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)", "iPad Pro (12.9-inch) (6th generation)"], "Teika", "APP_IPAD_PRO_3GEN_129", ["recording", "transcript", "notes", "settings"]),
     "watch": ("watchOS", ["Apple Watch Series 9 (45mm)"], "TeikaWatch", "APP_WATCH_SERIES_7", ["recording", "queued"]),
 }
 
@@ -102,7 +103,11 @@ def capture(root, version, family, dry_run=False):
     if dry_run:
         print(json.dumps({name: {"display": FAMILIES[name][3], "scenes": FAMILIES[name][4]} for name in families}, indent=2))
         return
-    run(["xcodegen", "generate"])
+    # XcodeGen locates its Debug presets relative to the real executable.
+    executable = shutil.which("xcodegen")
+    if not executable:
+        raise RuntimeError("xcodegen not found")
+    run([Path(executable).resolve(), "generate"])
     available = json.loads(run(["xcrun", "simctl", "list", "-j"], capture=True))
     plan_path = directory / "screenshots.json"
     plan = json.loads(plan_path.read_text())
