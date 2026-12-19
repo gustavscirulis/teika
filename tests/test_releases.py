@@ -75,6 +75,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("regression", (directory / "en-US.txt").read_text())
         self.assertNotIn("regression", json.dumps(ledger.public_data(self.root)))
 
+    @patch.dict(native_validation.os.environ, TEIKA_VALIDATION_IOS_UDID="", TEIKA_VALIDATION_WATCHOS_UDID="")
     def test_native_validation_prefers_standard_simulator_runtimes(self):
         prefix = "com.apple.CoreSimulator.SimRuntime."
         devices = {"devices": {
