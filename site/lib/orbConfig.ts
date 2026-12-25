@@ -67,13 +67,20 @@ export const VEIL_ORB: OrbConfig = {
 };
 
 /**
- * The web's own attenuation, and the only number here that differs from the app.
- * On a phone the veil has the screen to itself; here its bright rims pass behind
- * body copy, so it is lit a little lower. Shape and motion are untouched.
+ * The web's own attenuation. In the app the veil answers a voice the user can
+ * hear; here nobody is speaking, so the same speeds read as restless. It turns
+ * at about a third of the app's pace, swells with phrases rather than syllables,
+ * and is lit lower because its rims pass behind copy. The shape is untouched.
  */
 export const WEB_ORB: OrbConfig = {
   ...VEIL_ORB,
+  recordingSpeed: 0.3,
+  speechBoost: 0.4,
+  speechAttack: 0.25,
+  speechDecay: 0.6,
+  accentGain: 0.4,
   idleBrightness: 0.8,
+  brightnessGain: 0.1,
 };
 
 /** `OrbConfig.quiet` — the orb before the speech model exists. */

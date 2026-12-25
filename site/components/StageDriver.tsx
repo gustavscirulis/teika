@@ -7,26 +7,25 @@ type Keyframe = Omit<Stage, 'active'> & { active: boolean };
 
 /**
  * Scroll is the audio here. The cloud is alive in the first viewport — expanded,
- * lit, breathing on the app's own voice envelope — and settles as the page is
- * read, so the energy is spent where there is nothing to read and withdrawn
- * where there is.
+ * breathing slowly on a voice envelope — and settles as the page is read. That
+ * energy is motion, not light: the hero is dimmed too, and the reading sections further.
  */
 const KEYFRAMES: Record<string, { from: Keyframe; to: Keyframe }> = {
   hero: {
-    from: { level: 0.85, presence: 1, dim: 0, active: true },
-    to: { level: 0.4, presence: 1, dim: 0.12, active: true },
+    from: { level: 0.85, presence: 1, dim: 0.4, active: true },
+    to: { level: 0.4, presence: 1, dim: 0.5, active: true },
   },
   steps: {
-    from: { level: 0.12, presence: 1, dim: 0.3, active: false },
-    to: { level: 0, presence: 1, dim: 0.4, active: false },
+    from: { level: 0.12, presence: 1, dim: 0.58, active: false },
+    to: { level: 0, presence: 1, dim: 0.64, active: false },
   },
   model: {
-    from: { level: 0, presence: 1, dim: 0.4, active: false },
-    to: { level: 0, presence: 1, dim: 0.34, active: false },
+    from: { level: 0, presence: 1, dim: 0.64, active: false },
+    to: { level: 0, presence: 1, dim: 0.6, active: false },
   },
   close: {
-    from: { level: 0, presence: 1, dim: 0.24, active: false },
-    to: { level: 0, presence: 1, dim: 0.12, active: false },
+    from: { level: 0, presence: 1, dim: 0.52, active: false },
+    to: { level: 0, presence: 1, dim: 0.45, active: false },
   },
 };
 

@@ -37,7 +37,8 @@
      back on screen. The footer's two rows wrap into three below 410px. */
   --footer-h: 170px;
 
-  --orb-dim: 0;
+  /* The hero's opening value in StageDriver, so the veil never flashes bright. */
+  --orb-dim: 0.4;
 
   color-scheme: dark;
 }

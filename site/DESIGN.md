@@ -111,22 +111,23 @@ opacity.
 The page's motion **is** the product's motion. `lib/stage.ts` holds `level` and
 `presence` — the same two variables the app drives from `AudioLevelMeter` and the
 transcriber's state — and `StageDriver` maps scroll position onto them, smoothed
-in the render loop with the app's own attack (0.1 s), decay (0.47 s) and
-`presenceTau` (0.6 s).
+in the render loop. The veil itself runs slower than the app's; see below.
 
 The shape of that curve is the whole design: **the cloud is alive in the first
 viewport and settles as the page is read.** The hero block is centred on the
-viewport itself, so the cloud is at its brightest exactly where the eye lands. Expanded, lit and breathing on the
-voice envelope at the top; withdrawn to a quiet field by the model section. The
-energy is spent where there is nothing to read and withdrawn where there is.
+viewport itself. Expanded and breathing slowly on the voice envelope at the top;
+withdrawn to a quiet field by the model section. The energy is motion rather than
+light: `--orb-dim` is 0.4 in the hero, about 0.6 behind the reading sections, and
+eases back to 0.45 at the close.
 
 ## The veil on the web
 
 `lib/orb.ts` ports the app's Veil orb: a pleated, folding ring of about 72,000
-grains, not a cloud with a bright core. `WEB_ORB` in `lib/orbConfig.ts` holds the
-only number that deliberately differs from the shipped app: `idleBrightness`
-1.1 → 0.8. On a phone the veil has the screen to itself; here its rims pass behind
-body copy. Shape and motion are the app's, unchanged.
+grains, not a cloud with a bright core. The shape is the app's; `WEB_ORB` in
+`lib/orbConfig.ts` calms the rest. In the app the motion answers a voice the user
+can hear. On a page nobody is speaking, and the app's speeds read as restless, so
+the hero turns at about a third of that pace, swells with phrases rather than
+syllables, and is dimmed to 0.6 on top of a lower `idleBrightness` (1.1 → 0.8).
 
 A browser may be on any GPU, so sustained frames slower than 25 fps halve the
 grain count, down to a quarter, and brighten what remains to match.
@@ -146,7 +147,7 @@ single bright particle. Measured against the raw canvas, the worst case was
 carries its own: a real shadow with an offset and a blur, invisible against the
 black and just enough to hold an edge against a particle. It applies to every
 heading, lede, caption and step row on the page, not only the hero, because the
-cloud now stays bright the whole way down (`--orb-dim` peaks at 0.4, not 0.55).
+veil stays present the whole way down (`--orb-dim` peaks at 0.64).
 
 Sections that carry text also raise `--orb-dim`, which is the same move the app
 makes when it drops the cloud to 0.6 behind a transcript.

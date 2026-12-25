@@ -85,7 +85,7 @@ drives from audio and model loading, and `components/Orb.tsx` renders them.
   folds, syllable accents and additive blend, without device tilt or touch. It
   drops grains on a device that cannot hold 25 fps.
 - `lib/orbConfig.ts` — the Veil values from `Shared/OrbConfig.swift`. The shipped
-  iOS values are the source of truth; `WEB_ORB` only lowers the brightness.
+  iOS values are the source of truth; `WEB_ORB` slows and dims it.
 - `components/Reveal.tsx` — the per-word blur-in from `teika/StreamingText.swift`,
   same 4px blur, same 20 ms stagger, same 0.3 s cap.
 - `app/globals.css` — tokens carried over from `docs/privacy.html` unchanged.
