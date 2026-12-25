@@ -13,7 +13,7 @@ const CONTRACT = `
   speech model is a page about the wrong thing.
 
   OWN-WORLD: The app's world, inherited rather than invented. #0a0a0d ground,
-  one white particle cloud ported from teika/Particles.metal, monochrome text at
+  one white particle veil ported from teika/Particles.metal, monochrome text at
   --fg/--muted, hairline --rule separators, glass capsules, the system SF stack
   at -0.028em. The only colour anywhere is the lit red record circle.
 

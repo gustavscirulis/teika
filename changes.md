@@ -21,6 +21,7 @@ against `f420a77..d5344f9` (PR #9).
 
 ## Changed
 
+- [veil-orb-site] Show the app's new voice-reactive orb on the website and in its social preview image.
 - [veil-recording-orb] The new particle orb on iPhone and iPad moves gently at rest and ripples with your voice while recording.
 
 - [obsidian-destination-picker] Choose Obsidian from the same Add notes to picker as Apple Reminders and Things, with vault setup shown when Obsidian is selected.

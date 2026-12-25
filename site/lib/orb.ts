@@ -1,117 +1,108 @@
 /**
- * The particle cloud from the app, ported to WebGL2.
+ * The app's Veil orb, ported to WebGL2.
  *
- * `teika/Particles.metal` is reproduced line for line below; the per-particle
- * simulation that lives on the CPU in `VoiceOrbView.Coordinator.draw` is moved
- * into the vertex shader here, because uploading 3000 positions per frame from
- * JavaScript is the one thing that would make this stutter on a phone. The maths
- * is unchanged — the same seeded particles, the same drift, swirl, twinkle,
- * breath and edge fade, the same additive blend and the same two-pass draw with
- * the glow quad underneath.
+ * `field_vertex` and `particle_fragment` in `teika/Particles.metal` are reproduced
+ * line for line below, minus device tilt and touch, which this decorative canvas
+ * does not receive. `VeilMotion` is the app's own motion model from
+ * `Shared/OrbSimulation.swift`. Every grain is a pure function of its index and the
+ * clock, so there are no vertex buffers: the shader hashes `gl_VertexID`.
  */
 import { QUIET_ORB, WEB_ORB, blendOrb, type OrbConfig } from './orbConfig';
 
-const PARTICLE_COUNT = 3000;
-const FADE_BAND = 250;
-/** `Coordinator.presenceTau`. */
+/** `OrbSimulation.presenceTau`. */
 const PRESENCE_TAU = 0.6;
 
-/** `SplitMix64`, so the cloud is seeded identically to the app's. */
-class SplitMix64 {
-  private state: bigint;
-  private static readonly MASK = (1n << 64n) - 1n;
+/** Slower than 25 fps. Above the 30 fps that low-power modes impose on purpose. */
+const SLOW_FRAME = 0.04;
+const MIN_SHARE = 0.25;
+/** The moment held for reduced motion, where the folds are open and even. */
+const STATIC_PHASE = 4;
 
-  constructor(seed: bigint) {
-    this.state = seed & SplitMix64.MASK;
-  }
-
-  private next(): bigint {
-    this.state = (this.state + 0x9e3779b97f4a7c15n) & SplitMix64.MASK;
-    let z = this.state;
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & SplitMix64.MASK;
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & SplitMix64.MASK;
-    return (z ^ (z >> 31n)) & SplitMix64.MASK;
-  }
-
-  float01(): number {
-    return Number(this.next() >> 40n) / (1 << 24);
-  }
-
-  range(a: number, b: number): number {
-    return a + (b - a) * this.float01();
-  }
-}
-
-const PARTICLE_VERTEX = `#version 300 es
+const FIELD_VERTEX = `#version 300 es
 precision highp float;
+precision highp int;
 
-// Static per-particle seeds, packed four floats to an attribute.
-layout(location = 0) in vec4 aAngleRadiusBigSize;   // homeAngle, radiusRand, bigPick, sizeRand
-layout(location = 1) in vec4 aBrightDrift;          // brightPick, brightRand, driftSpeedX, driftSpeedY
-layout(location = 2) in vec4 aPhaseAmp;             // driftPhaseX, driftPhaseY, driftAmpX, driftAmpY
-layout(location = 3) in vec4 aAngTwinkleIndex;      // angSpeed, twinklePhase, twinkleSpeed, index
-
-uniform float uClk;          // motionClock, advanced by dt * (1 + level * voiceSpeed)
-uniform float uTime;         // wall clock, drives twinkle
-uniform float uLevel;
-uniform float uAspect;
-uniform vec4  uCloud;        // coreTightness, cloudScale, sizeScale, bigFraction
-uniform vec4  uMotion;       // driftAmount, driftSpeed, swirlSpeed, twinkleAmount
-uniform vec4  uVoice;        // breathGain, brightnessGain, idleBrightness, sizeExpand
-uniform float uActiveCount;
+uniform vec4 uMotion;   // clock, recording transition, voice level, syllable accent
+uniform vec4 uShape;    // radius, folds, dispersion, particle size
+uniform vec4 uView;     // aspect, short edge in pixels, drift
+uniform vec4 uLight;    // exposure, twinkle, expansion, glow
 
 out float vBrightness;
 
-float mixf(float a, float b, float t) { return a + (b - a) * t; }
+float seed01(uint x) {
+  x ^= x >> 16;
+  x *= 0x7feb352du;
+  x ^= x >> 15;
+  x *= 0x846ca68bu;
+  x ^= x >> 16;
+  return float(x >> 8) * (1.0 / 16777216.0);
+}
+
+vec2 rotate2(vec2 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
 
 void main() {
-  float homeAngle  = aAngleRadiusBigSize.x;
-  float radiusRand = aAngleRadiusBigSize.y;
-  float bigPick    = aAngleRadiusBigSize.z;
-  float sizeRand   = aAngleRadiusBigSize.w;
-  float brightPick = aBrightDrift.x;
-  float brightRand = aBrightDrift.y;
-  float index      = aAngTwinkleIndex.w;
+  const float tau = 6.2831853;
+  uint i = uint(gl_VertexID);
+  float t = uMotion.x, live = uMotion.y, voice = uMotion.z, accent = uMotion.w;
+  float wave = uShape.y;
+  float drift = uView.z;
 
-  float r01     = pow(radiusRand, uCloud.x);
-  float anchorR = r01 * uCloud.y;
-  float ang     = homeAngle + uClk * aAngTwinkleIndex.x * uMotion.z;
+  float a = seed01(i * 7u + 1u) * tau;
+  float v = seed01(i * 7u + 2u);
+  float h = seed01(i * 7u + 3u);
+  float k = seed01(i * 7u + 4u);
+  float dust = pow(seed01(i * 7u + 5u), 9.0);
+  float sparkle = seed01(i * 7u + 6u);
+  vec2 wander = vec2(cos(t * 0.41 + k * tau), sin(t * 0.53 + h * tau));
 
-  float ax = cos(ang) * anchorR;
-  float ay = sin(ang) * anchorR;
-  float dx = sin(uClk * aBrightDrift.z * uMotion.y + aPhaseAmp.x) * aPhaseAmp.z * uMotion.x;
-  float dy = cos(uClk * aBrightDrift.w * uMotion.y + aPhaseAmp.y) * aPhaseAmp.w * uMotion.x;
+  // Pleated veil rolled into a torus, with counter-rotating folds.
+  float b = tau * v;
+  float lane = mix(b, round(b * 6.0) / 6.0, 0.965);
+  a += t * (0.23 + 0.045 * cos(lane));
+  float bend = sin(2.0 * a - t * 0.37) + 0.45 * sin(3.0 * a + t * 0.69);
+  float twist = lane + 1.55 * bend + t * 0.4;
+  float pleat = sin(5.0 * a + 3.0 * lane - t * 1.15);
+  float width = 0.28 + 0.055 * sin(3.0 * a + t * 0.4) + wave * 0.33;
+  float r = 0.715 + width * cos(twist) + 0.065 * bend + 0.05 * pleat;
+  r += wave * (0.35 * sin(4.0 * a - 1.6 * t + lane) + 0.25 * cos(7.0 * a + t));
+  // A brief crest travels through the filaments on a new syllable.
+  float crest = sin(6.0 * a + 2.0 * lane - 3.2 * t);
+  r += accent * (0.035 + 0.032 * crest);
 
-  float breath = uLevel * uVoice.x * r01;
-  vec2 pos = vec2(ax + dx + cos(ang) * breath, ay + dy + sin(ang) * breath);
+  vec3 pos = vec3(r * cos(a), r * sin(a), width * sin(twist) + 0.29 * bend);
+  pos.yz = rotate2(pos.yz, 0.47 + 0.18 * sin(0.35 * t) - 0.33 * live);
+  pos.xy = rotate2(pos.xy, -0.5 + 0.12 * t);
+  float light = 0.64 + 0.55 * pow(abs(cos(twist)), 3.0) + 0.35 * pleat;
+  light *= 1.0 + accent * (0.18 + 0.36 * crest);
+  pos.xy += wander * (0.002 + dust * (0.31 + 0.15 * live)) * uShape.z * drift;
+  pos.xy *= 1.0 + 0.09 * pos.z;
+  vec2 p = pos.xy * uShape.x;
 
-  // particle_vertex: keep the cloud circular whichever way the viewport runs.
-  if (uAspect < 1.0) {
-    pos.y *= uAspect;
-  } else {
-    pos.x /= max(uAspect, 0.0001);
+  float depth = clamp(0.65 + 0.58 * pos.z, 0.15, 1.2);
+  float glint = pow(k, 16.0);
+  float size = (1.0 + 1.35 * h + 1.8 * glint) * uShape.w * (0.7 + 0.45 * depth);
+  float flash = 1.0 + uLight.y * (0.24 + 0.76 * live) * sin(t * (1.2 + h) + sparkle * tau);
+  light *= (0.285 + 0.29 * glint) * depth * flash * (1.0 - 0.75 * dust);
+  if (i % 29u == 0u) {
+    p += wander * (0.09 + 0.84 * v * v) * drift;
+    light = (0.08 + 0.4 * glint) * (1.0 - v * 0.8) * flash;
+    size *= 1.35;
+  }
+  size *= 1.48;
+  if (i % 5u == 0u) {
+    size *= 4.5;
+    light *= 0.064 * uLight.w;
   }
 
-  bool  big      = bigPick < uCloud.w;
-  float baseSize = (big ? mixf(16.0, 30.0, sizeRand) : mixf(3.0, 9.0, sizeRand)) * uCloud.z;
-
-  float baseBright;
-  if (big) {
-    baseBright = mixf(0.10, 0.22, brightRand);
-  } else if (brightPick < 0.08) {
-    baseBright = mixf(0.8, 1.0, brightRand);
-  } else {
-    baseBright = mixf(0.30, 0.75, brightRand);
-  }
-
-  float twinkle = (1.0 - uMotion.w)
-    + uMotion.w * (0.5 + 0.5 * sin(uTime * aAngTwinkleIndex.z + aAngTwinkleIndex.y));
-  float edgeFade = clamp((uActiveCount - index) / ${FADE_BAND}.0, 0.0, 1.0);
-
-  vBrightness = min(baseBright * twinkle * uVoice.z + uLevel * uVoice.y, 1.8) * edgeFade;
-
-  gl_Position = vec4(pos, 0.0, 1.0);
-  gl_PointSize = clamp(baseSize * (1.0 + uLevel * uVoice.w), 1.0, 64.0);
+  // Keep the veil circular whichever way the viewport runs.
+  float aspect = uView.x;
+  p *= vec2(min(1.0, 1.0 / aspect), min(aspect, 1.0));
+  gl_Position = vec4(p, 0.0, 1.0);
+  gl_PointSize = clamp(size * uView.y / 1170.0 * (1.0 + voice * uLight.z * 0.32), 1.0, 32.0);
+  vBrightness = light * uLight.x;
 }`;
 
 const PARTICLE_FRAGMENT = `#version 300 es
@@ -127,48 +118,6 @@ void main() {
   float r2 = dot(uv, uv);
   if (r2 > 1.0) discard;
   float a = exp(-r2 * uFalloff) * vBrightness;
-  fragColor = vec4(uColor * a, a);
-}`;
-
-const GLOW_VERTEX = `#version 300 es
-precision highp float;
-
-uniform float uAspect;
-out vec2 vDesign;
-
-void main() {
-  // Same gl_VertexID trick as glow_vertex: a triangle strip covering clip space.
-  vec2 ndc = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
-  float aspect = max(uAspect, 0.0001);
-  vDesign = aspect < 1.0 ? vec2(ndc.x, ndc.y / aspect) : vec2(ndc.x * aspect, ndc.y);
-  gl_Position = vec4(ndc, 0.0, 1.0);
-}`;
-
-const GLOW_FRAGMENT = `#version 300 es
-precision highp float;
-
-in vec2 vDesign;
-uniform vec4 uParams;   // intensity, radius, falloff, haloMix
-uniform vec4 uParams2;  // centreX, centreY, aspect, ditherScale
-uniform vec3 uColor;
-out vec4 fragColor;
-
-// glow_dither — a cheap hash, so the wide gradient does not band on an 8-bit target.
-float glowDither(vec2 p) {
-  uvec2 q = uvec2(p);
-  uint h = (q.x * 73856093u) ^ (q.y * 19349663u);
-  h ^= h >> 13; h *= 0x5BD1E995u; h ^= h >> 15;
-  return float(h & 0xFFFFu) / 65535.0 - 0.5;
-}
-
-void main() {
-  float radius = max(uParams.y, 0.001);
-  vec2 d = vDesign - uParams2.xy;
-  float rn2 = dot(d, d) / (radius * radius);
-  float core = exp(-rn2 * uParams.z);
-  float halo = exp(-rn2 * uParams.z * 0.16);
-  float a = uParams.x * mix(core, halo, uParams.w);
-  a = max(a + glowDither(gl_FragCoord.xy) * uParams2.w, 0.0);
   fragColor = vec4(uColor * a, a);
 }`;
 
@@ -195,19 +144,53 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
   return program;
 }
 
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** `VeilMotion`: one phase clock, a fast voice for syllables and a slow body for phrases. */
+class VeilMotion {
+  phase = 0;
+  voice = 0;
+  body = 0;
+  live = 0;
+  private transition = 0;
+
+  step(dt: number, recording: boolean, input: number, cfg: OrbConfig) {
+    const follow = (current: number, target: number, seconds: number) =>
+      current + (target - current) * (1 - Math.exp(-dt / Math.max(seconds, 0.001)));
+    this.transition = follow(this.transition, recording ? 1 : 0, recording ? 0.16 : 0.38);
+    this.live = this.transition * this.transition * (3 - 2 * this.transition);
+    const target = recording ? Math.min(1, Math.max(0, input * cfg.sensitivity)) : 0;
+    this.voice = follow(
+      this.voice,
+      target,
+      target > this.voice ? cfg.speechAttack : cfg.speechDecay,
+    );
+    this.body = follow(this.body, this.voice, 0.23);
+    this.phase +=
+      dt * (mix(cfg.idleSpeed, cfg.recordingSpeed, this.live) + this.body * cfg.speechBoost);
+  }
+
+  particleCount(cfg: OrbConfig) {
+    return Math.min(
+      140000,
+      Math.floor(120000 * cfg.density + 52000 * cfg.voiceDensity * this.body),
+    );
+  }
+}
+
 export type OrbDriver = {
   /** 0 = silent, ~1 = speaking. Smoothed with the app's attack/decay. */
   level: number;
   /** 0 = `OrbConfig.quiet`, 1 = the shipped config. */
   presence: number;
-  /** Drives the glow's fade in and out, exactly as `isActive` does in the app. */
+  /** The recording state, exactly as `isActive` is in the app. */
   active: boolean;
 };
 
 export type OrbHandle = { destroy(): void };
 
 /**
- * Mounts the cloud on `canvas` and drives it from whatever `read()` returns each
+ * Mounts the orb on `canvas` and drives it from whatever `read()` returns each
  * frame. Returns null when WebGL2 is unavailable, so the caller can leave its
  * static fallback in place.
  */
@@ -225,69 +208,23 @@ export function mountOrb(
   });
   if (!gl) return null;
 
-  let particleProgram: WebGLProgram;
-  let glowProgram: WebGLProgram;
+  let program: WebGLProgram;
   try {
-    particleProgram = link(gl, PARTICLE_VERTEX, PARTICLE_FRAGMENT);
-    glowProgram = link(gl, GLOW_VERTEX, GLOW_FRAGMENT);
+    program = link(gl, FIELD_VERTEX, PARTICLE_FRAGMENT);
   } catch {
     return null;
   }
 
-  // seedParticles(), with the app's seed so the layout matches.
-  const rng = new SplitMix64(0xcafebabedeadbeefn);
-  const seeds = new Float32Array(PARTICLE_COUNT * 16);
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const o = i * 16;
-    seeds[o + 0] = rng.range(0, 2 * Math.PI); // homeAngle
-    seeds[o + 1] = rng.float01(); // radiusRand
-    seeds[o + 2] = rng.float01(); // bigPick
-    seeds[o + 3] = rng.float01(); // sizeRand
-    seeds[o + 4] = rng.float01(); // brightPick
-    seeds[o + 5] = rng.float01(); // brightRand
-    seeds[o + 6] = rng.range(0.08, 0.7); // driftSpeedX
-    seeds[o + 7] = rng.range(0.08, 0.7); // driftSpeedY
-    seeds[o + 8] = rng.range(0, 2 * Math.PI); // driftPhaseX
-    seeds[o + 9] = rng.range(0, 2 * Math.PI); // driftPhaseY
-    seeds[o + 10] = rng.range(0.05, 0.16); // driftAmpX
-    seeds[o + 11] = rng.range(0.05, 0.16); // driftAmpY
-    seeds[o + 12] = rng.range(-0.28, 0.28); // angSpeed
-    seeds[o + 13] = rng.range(0, 2 * Math.PI); // twinklePhase
-    seeds[o + 14] = rng.range(0.3, 1.2); // twinkleSpeed
-    seeds[o + 15] = i; // index, for the edge fade
-  }
-
+  // No attributes, but WebGL still wants a vertex array of our own bound.
   const vao = gl.createVertexArray()!;
-  gl.bindVertexArray(vao);
-  const buffer = gl.createBuffer()!;
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
-  const stride = 16 * 4;
-  for (let slot = 0; slot < 4; slot++) {
-    gl.enableVertexAttribArray(slot);
-    gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, stride, slot * 4 * 4);
-  }
-  gl.bindVertexArray(null);
-
-  const glowVao = gl.createVertexArray()!;
-
-  const pu = {
-    clk: gl.getUniformLocation(particleProgram, 'uClk'),
-    time: gl.getUniformLocation(particleProgram, 'uTime'),
-    level: gl.getUniformLocation(particleProgram, 'uLevel'),
-    aspect: gl.getUniformLocation(particleProgram, 'uAspect'),
-    cloud: gl.getUniformLocation(particleProgram, 'uCloud'),
-    motion: gl.getUniformLocation(particleProgram, 'uMotion'),
-    voice: gl.getUniformLocation(particleProgram, 'uVoice'),
-    activeCount: gl.getUniformLocation(particleProgram, 'uActiveCount'),
-    color: gl.getUniformLocation(particleProgram, 'uColor'),
-    falloff: gl.getUniformLocation(particleProgram, 'uFalloff'),
-  };
-  const gu = {
-    aspect: gl.getUniformLocation(glowProgram, 'uAspect'),
-    params: gl.getUniformLocation(glowProgram, 'uParams'),
-    params2: gl.getUniformLocation(glowProgram, 'uParams2'),
-    color: gl.getUniformLocation(glowProgram, 'uColor'),
+  const uniform = (name: string) => gl.getUniformLocation(program, name);
+  const u = {
+    motion: uniform('uMotion'),
+    shape: uniform('uShape'),
+    view: uniform('uView'),
+    light: uniform('uLight'),
+    color: uniform('uColor'),
+    falloff: uniform('uFalloff'),
   };
 
   gl.disable(gl.DEPTH_TEST);
@@ -298,8 +235,8 @@ export function mountOrb(
   let width = 0;
   let height = 0;
   function resize() {
-    // Cap the device pixel ratio: 3000 additive point sprites at DPR 3 is a lot
-    // of overdraw for a background, and the cloud is soft enough not to show it.
+    // Cap the device pixel ratio: tens of thousands of additive sprites at DPR 3
+    // is a lot of overdraw for a background too soft to show the difference.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -311,14 +248,24 @@ export function mountOrb(
     gl!.viewport(0, 0, w, h);
   }
 
-  let smoothedLevel = 0;
+  const veil = new VeilMotion();
+  if (options.staticFrame) veil.phase = STATIC_PHASE;
   let smoothedPresence: number | null = null;
-  let glowPresence = 0;
-  let motionClock = 0;
-  const start = performance.now() / 1000;
-  let last = start;
+  // Halved on a device that cannot keep up; see `shedLoad`.
+  let share = 1;
+  let slowFrames = 0;
+  let last = performance.now() / 1000;
   let raf = 0;
   let running = true;
+
+  // The app draws this many grains on a known GPU; a browser may be on anything.
+  // Indices are hashed, so any prefix is an even sample of the whole veil.
+  function shedLoad(elapsed: number) {
+    slowFrames = elapsed > SLOW_FRAME ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames < 20 || share <= MIN_SHARE) return;
+    share /= 2;
+    slowFrames = 0;
+  }
 
   function frame(nowMs: number) {
     if (!running) return;
@@ -326,9 +273,10 @@ export function mountOrb(
     resize();
 
     const now = nowMs / 1000;
-    const dt = Math.min(now - last, 1 / 30);
+    const elapsed = Math.max(0, now - last);
+    const dt = Math.min(elapsed, 1 / 30);
     last = now;
-    const t = now - start;
+    if (!options.staticFrame) shedLoad(elapsed);
 
     const driver = read();
 
@@ -340,60 +288,29 @@ export function mountOrb(
     smoothedPresence = presence;
     const cfg: OrbConfig = blendOrb(QUIET_ORB, WEB_ORB, presence);
 
-    const rawTarget = Math.min(driver.level * cfg.levelGain, 1.5);
-    const tau = rawTarget > smoothedLevel ? cfg.attack : cfg.decay;
-    smoothedLevel += (rawTarget - smoothedLevel) * (1 - Math.exp(-dt / Math.max(tau, 0.001)));
-    const level = smoothedLevel;
+    veil.step(options.staticFrame ? 0 : dt, driver.active, driver.level, cfg);
+    const { phase, live, voice, body } = veil;
 
-    const glowTarget = driver.active ? 1 : 0;
-    glowPresence += (glowTarget - glowPresence) * (1 - Math.exp(-dt / Math.max(cfg.glowFade, 0.001)));
-    if (glowTarget === 0 && glowPresence < 0.002) glowPresence = 0;
-
-    motionClock += dt * (1 + level * cfg.voiceSpeed);
-
-    const aspect = height > 0 ? width / height : 1;
-    const activeCount = Math.min(1, cfg.density + level * cfg.voiceDensity) * PARTICLE_COUNT;
-    const drawCount = Math.max(1, Math.min(PARTICLE_COUNT, Math.ceil(activeCount + FADE_BAND)));
+    // `VeilMotion.uniforms`.
+    const accent = Math.min(1, Math.max(0, voice - body) * 2.4) * cfg.accentGain;
+    const radius = cfg.cloudScale * (0.44 + 0.023 * live + 0.09 * cfg.breathGain * body);
+    const wave = mix(cfg.idleWave, cfg.recordingWave * (0.55 + voice), live);
+    const exposure = cfg.idleBrightness + voice * cfg.brightnessGain;
 
     gl2.clear(gl2.COLOR_BUFFER_BIT);
-
-    const glowT = Math.pow(Math.min(Math.max(level, 0), 1), cfg.glowCurve);
-    const glowIntensity =
-      (cfg.glowQuietIntensity + (cfg.glowLoudIntensity - cfg.glowQuietIntensity) * glowT) *
-      glowPresence;
-    if (glowIntensity > 0.001) {
-      gl2.useProgram(glowProgram);
-      gl2.bindVertexArray(glowVao);
-      gl2.uniform1f(gu.aspect, aspect);
-      gl2.uniform4f(
-        gu.params,
-        glowIntensity,
-        cfg.glowQuietRadius + (cfg.glowLoudRadius - cfg.glowQuietRadius) * glowT,
-        cfg.glowFalloff,
-        cfg.glowHaloMix,
-      );
-      gl2.uniform4f(gu.params2, 0, 0, aspect, 1 / 255);
-      gl2.uniform3f(gu.color, 1, 1, 1);
-      gl2.drawArrays(gl2.TRIANGLE_STRIP, 0, 4);
-      gl2.bindVertexArray(null);
-    }
-
-    gl2.useProgram(particleProgram);
+    gl2.useProgram(program);
     gl2.bindVertexArray(vao);
-    gl2.uniform1f(pu.clk, motionClock);
-    gl2.uniform1f(pu.time, t);
-    gl2.uniform1f(pu.level, level);
-    gl2.uniform1f(pu.aspect, aspect);
-    gl2.uniform4f(pu.cloud, cfg.coreTightness, cfg.cloudScale, cfg.sizeScale, cfg.bigFraction);
-    gl2.uniform4f(pu.motion, cfg.driftAmount, cfg.driftSpeed, cfg.swirlSpeed, cfg.twinkleAmount);
-    gl2.uniform4f(pu.voice, cfg.breathGain, cfg.brightnessGain, cfg.idleBrightness, cfg.sizeExpand);
-    gl2.uniform1f(pu.activeCount, activeCount);
-    gl2.uniform3f(pu.color, 1, 1, 1);
-    gl2.uniform1f(pu.falloff, cfg.falloff);
-    gl2.drawArrays(gl2.POINTS, 0, drawCount);
+    gl2.uniform4f(u.motion, phase, live, voice, accent);
+    gl2.uniform4f(u.shape, radius, wave, cfg.spread, cfg.sizeScale * 1.87);
+    gl2.uniform4f(u.view, width / height, Math.min(width, height), cfg.driftAmount / 4.15, 0);
+    // Fewer grains, each brighter, keeps the veil's overall light where it was.
+    gl2.uniform4f(u.light, exposure / share, cfg.twinkleAmount, cfg.sizeExpand, cfg.filamentGlow);
+    gl2.uniform3f(u.color, 1, 1, 1);
+    gl2.uniform1f(u.falloff, cfg.falloff);
+    gl2.drawArrays(gl2.POINTS, 0, Math.floor(veil.particleCount(cfg) * share));
     gl2.bindVertexArray(null);
 
-    // Reduced motion gets one composed frame: the cloud is present, it just
+    // Reduced motion gets one composed frame: the veil is present, it just
     // does not move. Re-rendering only on resize keeps that true.
     if (!options.staticFrame) raf = requestAnimationFrame(frame);
   }
@@ -429,11 +346,8 @@ export function mountOrb(
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
-      gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
-      gl.deleteVertexArray(glowVao);
-      gl.deleteProgram(particleProgram);
-      gl.deleteProgram(glowProgram);
+      gl.deleteProgram(program);
     },
   };
 }

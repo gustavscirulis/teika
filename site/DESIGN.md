@@ -8,7 +8,7 @@ Recorded from the built site in `site/`, not from intention. The iOS app in
 ## Visual world
 
 Teika's world, inherited rather than invented: a near-black field with one white
-particle cloud in it, and monochrome text set directly on that field. There is no
+particle veil in it, and monochrome text set directly on that field. There is no
 second surface — no cards, no panels, no tinted sections, and no colour at all.
 Depth comes from the cloud's own luminance and from glass, never from elevation
 on a box.
@@ -120,18 +120,16 @@ viewport itself, so the cloud is at its brightest exactly where the eye lands. E
 voice envelope at the top; withdrawn to a quiet field by the model section. The
 energy is spent where there is nothing to read and withdrawn where there is.
 
-## The cloud's web attenuation
+## The veil on the web
 
-`WEB_ORB` in `lib/orbConfig.ts` holds the only three numbers on this site that
-deliberately differ from the shipped app: `idleBrightness` 1.1 → 0.62, `density`
-0.7 → 0.62, `twinkleAmount` 0.35 → 0.2. On a phone the cloud *is* the screen and
-can carry full brightness; behind a page of text the same values read as a
-starfield competing with the words. Same simulation, turned down — then handed
-back its energy in the hero through `level`, which is a different lever entirely.
+`lib/orb.ts` ports the app's Veil orb: a pleated, folding ring of about 72,000
+grains, not a cloud with a bright core. `WEB_ORB` in `lib/orbConfig.ts` holds the
+only number that deliberately differs from the shipped app: `idleBrightness`
+1.1 → 0.8. On a phone the veil has the screen to itself; here its rims pass behind
+body copy. Shape and motion are the app's, unchanged.
 
-Turned down is not turned off: at `idleBrightness` 0.42 the cloud lost its shape
-and became formless dust, which is worse than too bright. It has to still read as
-one soft mass.
+A browser may be on any GPU, so sustained frames slower than 25 fps halve the
+grain count, down to a quarter, and brighten what remains to match.
 
 ## Legibility over the cloud
 
@@ -139,7 +137,8 @@ The one rule with no counterpart in the app, and the one that took the most
 tuning. Body copy sits on a live particle field, so each text column carries its
 own well of ground: a wide radial on `.shell::before`, bled 24vw past the column
 so the gradient's tail finishes inside its own box rather than clipping into a
-visible seam. The hero uses a softer one — the cloud is the argument there.
+visible seam. The hero uses a lighter one at every width — the veil is the
+argument there, but its inner rim crosses the subtitle and the button.
 
 That ground is deliberately light, which leaves small text able to land on a
 single bright particle. Measured against the raw canvas, the worst case was
@@ -175,7 +174,7 @@ Themed from the palette rather than left to the browser: `::selection`,
 - The canvas is `aria-hidden` and purely decorative; every claim is in text.
 - `prefers-reduced-motion` gives the cloud one composed static frame and makes the
   reveal render fully visible with no transition — verified, not assumed.
-- No WebGL2 falls back to `.orb-fallback`, a single soft radial.
+- No WebGL2 falls back to `.orb-fallback`, a single soft ring of light.
 - One `h1` per page, no unlabelled images, all content renders without JS.
 
 ## Refusals

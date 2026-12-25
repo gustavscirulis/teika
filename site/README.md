@@ -80,17 +80,16 @@ The page is one dictation, scrolled — the app's own state machine as the spine
 `components/StageDriver.tsx` maps scroll position onto the two variables the app
 drives from audio and model loading, and `components/Orb.tsx` renders them.
 
-- `lib/orb.ts` — the particle cloud from `teika/Particles.metal`, ported to
-  WebGL2. Same 3000 particles, same SplitMix64 seed, same drift, swirl, twinkle,
-  breath, edge fade, additive blend and glow pass. The per-particle simulation
-  moved from the CPU into the vertex shader, because uploading 3000 positions a
-  frame from JavaScript is what would make it stutter on a phone.
-- `lib/orbConfig.ts` — a transcription of `teika/OrbConfig.swift`. The shipped iOS
-  values are the source of truth; nothing is retuned for the web.
+- `lib/orb.ts` — the Veil orb from `teika/Particles.metal` (`field_vertex`) and
+  `VeilMotion` in `Shared/OrbSimulation.swift`, ported to WebGL2. Same grains,
+  folds, syllable accents and additive blend, without device tilt or touch. It
+  drops grains on a device that cannot hold 25 fps.
+- `lib/orbConfig.ts` — the Veil values from `Shared/OrbConfig.swift`. The shipped
+  iOS values are the source of truth; `WEB_ORB` only lowers the brightness.
 - `components/Reveal.tsx` — the per-word blur-in from `teika/StreamingText.swift`,
   same 4px blur, same 20 ms stagger, same 0.3 s cap.
 - `app/globals.css` — tokens carried over from `docs/privacy.html` unchanged.
 
-Graceful degradation is real, not nominal: no WebGL2 gets a single soft radial
+Graceful degradation is real, not nominal: no WebGL2 gets a single soft ring
 in `.orb-fallback`, `prefers-reduced-motion` gets one composed static frame and
 fully visible text, and every page renders its content without JavaScript.
