@@ -37,7 +37,8 @@
      back on screen. The footer's two rows wrap into three below 410px. */
   --footer-h: 170px;
 
-  --orb-dim: 0;
+  /* The hero's opening value in StageDriver, so the veil never flashes bright. */
+  --orb-dim: 0.4;
 
   color-scheme: dark;
 }
@@ -123,14 +124,15 @@ body {
   transition: opacity 0.5s var(--ease-soft);
 }
 
-/* No WebGL2: a single soft light, so the page still has one source rather than
-   a hole where the cloud should be. */
+/* No WebGL2: a single soft ring of light, so the page still has one source
+   rather than nothing where the veil should be. */
 .orb-fallback {
   background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(255, 255, 255, 0.05) 26%,
-    rgba(255, 255, 255, 0) 62%
+    circle closest-side at 50% 50%,
+    rgba(255, 255, 255, 0.02) 18%,
+    rgba(255, 255, 255, 0.12) 46%,
+    rgba(255, 255, 255, 0.07) 72%,
+    rgba(255, 255, 255, 0) 100%
   );
 }
 
@@ -610,7 +612,7 @@ main {
  * whole canvas far enough to fix that would throw away the thing the page is
  * built on, so the content-heavy text columns carry a soft well of ground:
  * a wide radial with no hard edge, sized to the measure rather than to a box.
- * The hero deliberately keeps the cloud unobscured.
+ * The hero gets a lighter one of its own, below.
  */
 .movement .shell,
 .prose .shell {
@@ -666,19 +668,11 @@ main {
 }
 
 /*
- * The hero keeps the cloud unobscured on a wide viewport, where the type sits
- * beside the bright core rather than on it. As the viewport narrows the two
- * stack and the copy lands on the core, so the well returns — fading in over
- * the range rather than switching on at a breakpoint. The well keeps one shape
- * throughout; only its opacity moves.
- *
- * --fade is that 0-to-1 ramp. It has to be built as a length, because vw
- * cannot be interpolated against a bare number, so tan(atan2()) divides it by
- * its own upper bound to strip the unit back off.
+ * The veil is a ring, so its bright rims pass behind the hero copy at every
+ * width. A lighter well than the reading sections get: enough to hold the small
+ * text, and the folds still read through it.
  */
 .hero .shell::before {
-  --fade: clamp(0rem, (52rem - 100vw) / 22, 1rem);
-
   content: '';
   position: absolute;
   top: -4rem;
@@ -688,13 +682,12 @@ main {
   transform: translateX(-50%);
   z-index: -1;
   pointer-events: none;
-  opacity: tan(atan2(var(--fade), 1rem));
   /* Offset up so the well sits under the copy and leaves the cloud open below
      the button. */
   background: radial-gradient(
     ellipse 82% 52% at 50% 44%,
-    rgba(10, 10, 13, 0.74) 0%,
-    rgba(10, 10, 13, 0.52) 48%,
+    rgba(10, 10, 13, 0.44) 0%,
+    rgba(10, 10, 13, 0.31) 48%,
     rgba(10, 10, 13, 0) 84%
   );
 }
